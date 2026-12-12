@@ -1,0 +1,125 @@
+# LLM Sessions Viewer
+
+A web application for searching, reading, summarizing, and collecting statistics from LLM sessions across multiple harnesses: Claude Code, OpenAI Code, GitHub Copilot, Pi, and more.
+
+## Features
+
+- **Search & Filter**: Full-text search across session titles and content
+- **Multi-Harness Support**: View sessions from Claude Code, OpenAI Code, GitHub Copilot, Pi, and other LLM harnesses
+- **Statistics**: Aggregate statistics on sessions, messages, and tokens
+- **Import/Export**: Load sessions from JSON files and export your collection
+- **Session Details**: View complete conversation history with timestamps and token counts
+- **Tags & Metadata**: Organize and filter sessions by custom tags and metadata
+
+## Project Structure
+
+```
+src/
+├── components/     # React components
+├── types/         # TypeScript type definitions
+├── store/         # Zustand store for state management
+├── utils/         # Helper functions
+├── cli/           # CLI tools (future)
+├── index.css      # Tailwind CSS styles
+└── main.tsx       # Entry point
+```
+
+## Getting Started
+
+### Installation
+
+```bash
+npm install
+```
+
+### Development
+
+```bash
+npm run dev
+```
+
+The application will open at `http://localhost:5173`
+
+### Build
+
+```bash
+npm run build
+```
+
+### Preview
+
+```bash
+npm run preview
+```
+
+## Session Format
+
+Sessions should be JSON files with the following structure:
+
+```json
+{
+  "id": "session-123456789",
+  "title": "Session Title",
+  "harness": "claude-code",
+  "created": 1702500000000,
+  "updated": 1702501000000,
+  "messages": [
+    {
+      "id": "msg-1",
+      "role": "user",
+      "content": "What is the meaning of life?",
+      "timestamp": 1702500000000,
+      "tokens": {
+        "input": 10,
+        "output": 50
+      }
+    },
+    {
+      "id": "msg-2",
+      "role": "assistant",
+      "content": "The answer is 42.",
+      "timestamp": 1702500010000,
+      "tokens": {
+        "input": 0,
+        "output": 50
+      }
+    }
+  ],
+  "metadata": {
+    "model": "claude-3-sonnet",
+    "temperature": 0.7,
+    "maxTokens": 2000,
+    "tags": ["philosophy", "quick-answer"],
+    "notes": "Interesting discussion about philosophy"
+  }
+}
+```
+
+### Supported Harnesses
+
+- `claude-code` - Claude Code extension
+- `openai-code` - OpenAI Code extension
+- `github-copilot` - GitHub Copilot
+- `pi` - Pi AI
+- `other` - Other harnesses
+
+## Usage
+
+1. **Import Sessions**: Click "Import" and select JSON files containing your sessions
+2. **Search**: Use the search bar to find sessions by title or content
+3. **View Details**: Click on a session to see the full conversation history
+4. **Statistics**: Switch to the Statistics tab to see aggregate insights
+5. **Export**: Export all sessions to a JSON file for backup or sharing
+
+## Technologies
+
+- **React** - UI framework
+- **TypeScript** - Type safety
+- **Zustand** - State management
+- **Tailwind CSS** - Styling
+- **Vite** - Build tool
+- **Lucide React** - Icons
+
+## License
+
+MIT

@@ -1,0 +1,154 @@
+import { create } from 'zustand'
+import type { Session, SessionStats, SearchQuery } from '@/types'
+
+interface SessionStore {
+  sessions: Session[]
+  filteredSessions: Session[]
+  stats: SessionStats | null
+  loading: boolean
+  error: string | null
+
+  setSessions: (sessions: Session[]) => void
+  setFilteredSessions: (sessions: Session[]) => void
+  setStats: (stats: SessionStats) => void
+  setLoading: (loading: boolean) => void
+  setError: (error: string | null) => void
+  
+  addSession: (session: Session) => void
+  updateSession: (session: Session) => void
+  deleteSession: (id: string) => void
+  
+  search: (query: SearchQuery) => void
+  clearFilters: () => void
+}
+
+export const useSessionStore = create<SessionStore>((set, get) => ({
+  sessions: [],
+  filteredSessions: [],
+  stats: null,
+  loading: false,
+  error: null,
+
+  setSessions: (sessions) => {
+    set({ sessions, filteredSessions: sessions })
+    updateStats(sessions)
+  },
+
+  setFilteredSessions: (filteredSessions) => set({ filteredSessions }),
+  setStats: (stats) => set({ stats }),
+  setLoading: (loading) => set({ loading }),
+  setError: (error) => set({ error }),
+
+  addSession: (session) => {
+    const { sessions } = get()
+    const updated = [session, ...sessions]
+    set({ sessions: updated, filteredSessions: updated })
+    updateStats(updated)
+  },
+
+  updateSession: (session) => {
+    const { sessions } = get()
+    const updated = sessions.map((s) => (s.id === session.id ? session : s))
+    set({ sessions: updated, filteredSessions: updated })
+    updateStats(updated)
+  },
+
+  deleteSession: (id) => {
+    const { sessions } = get()
+    const updated = sessions.filter((s) => s.id !== id)
+    set({ sessions: updated, filteredSessions: updated })
+    updateStats(updated)
+  },
+
+  search: (query) => {
+    const { sessions } = get()
+    let filtered = sessions
+
+    if (query.text) {
+      const text = query.text.toLowerCase()
+      filtered = filtered.filter(
+        (s) =>
+          s.title.toLowerCase().includes(text) ||
+          s.messages.some((m) => m.content.toLowerCase().includes(text))
+      )
+    }
+
+    if (query.harness) {
+      filtered = filtered.filter((s) => s.harness === query.harness)
+    }
+
+    if (query.tags && query.tags.length > 0) {
+      filtered = filtered.filter((s) =>
+        query.tags!.some((tag) => s.metadata?.tags?.includes(tag))
+      )
+    }
+
+    if (query.dateFrom) {
+      filtered = filtered.filter((s) => s.created >= query.dateFrom!)
+    }
+
+    if (query.dateTo) {
+      filtered = filtered.filter((s) => s.created <= query.dateTo!)
+    }
+
+    // Sort
+    const sortBy = query.sortBy || 'updated'
+    const sortOrder = query.sortOrder || 'desc'
+    const multiplier = sortOrder === 'asc' ? 1 : -1
+
+    filtered.sort((a, b) => {
+      let aVal = 0
+      let bVal = 0
+
+      if (sortBy === 'created') {
+        aVal = a.created
+        bVal = b.created
+      } else if (sortBy === 'updated') {
+        aVal = a.updated
+        bVal = b.updated
+      }
+
+      return (aVal - bVal) * multiplier
+    })
+
+    set({ filteredSessions: filtered })
+  },
+
+  clearFilters: () => {
+    const { sessions } = get()
+    set({ filteredSessions: sessions })
+  },
+}))
+
+function updateStats(sessions: Session[]) {
+  if (sessions.length === 0) {
+    useSessionStore.setState({ stats: null })
+    return
+  }
+
+  const sessionsByHarness: Record<string, number> = {}
+  let totalMessages = 0
+  const tags = new Set<string>()
+  let oldest = Infinity
+  let newest = 0
+
+  sessions.forEach((s) => {
+    sessionsByHarness[s.harness] = (sessionsByHarness[s.harness] || 0) + 1
+    totalMessages += s.messages.length
+    s.metadata?.tags?.forEach((tag) => tags.add(tag))
+    oldest = Math.min(oldest, s.created)
+    newest = Math.max(newest, s.updated)
+  })
+
+  useSessionStore.setState({
+    stats: {
+      totalSessions: sessions.length,
+      sessionsByHarness: sessionsByHarness as any,
+      totalMessages,
+      avgMessagesPerSession: totalMessages / sessions.length,
+      oldestSession: oldest,
+      newestSession: newest,
+      uniqueTags: Array.from(tags),
+    },
+  })
+}

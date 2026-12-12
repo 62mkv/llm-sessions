@@ -1,0 +1,150 @@
+[
+  {
+    "id": "session-1702500000000-abc123",
+    "title": "Understanding React Hooks",
+    "harness": "claude-code",
+    "created": 1702500000000,
+    "updated": 1702502000000,
+    "messages": [
+      {
+        "id": "msg-1",
+        "role": "user",
+        "content": "Can you explain how React hooks work?",
+        "timestamp": 1702500000000,
+        "tokens": {
+          "input": 12,
+          "output": 0
+        }
+      },
+      {
+        "id": "msg-2",
+        "role": "assistant",
+        "content": "React Hooks are functions that let you use state and other React features in functional components. The main hooks are:\n\n1. useState - for managing component state\n2. useEffect - for side effects\n3. useContext - for consuming context\n4. useReducer - for complex state management\n5. useCallback - for memoizing functions\n\nHooks follow two important rules:\n- Only call hooks at the top level\n- Only call hooks from React functions",
+        "timestamp": 1702500010000,
+        "tokens": {
+          "input": 0,
+          "output": 120
+        }
+      },
+      {
+        "id": "msg-3",
+        "role": "user",
+        "content": "Can you show me a practical example with useState?",
+        "timestamp": 1702501000000,
+        "tokens": {
+          "input": 10,
+          "output": 0
+        }
+      },
+      {
+        "id": "msg-4",
+        "role": "assistant",
+        "content": "Sure! Here's a practical example:\n\n```jsx\nimport { useState } from 'react';\n\nfunction Counter() {\n  const [count, setCount] = useState(0);\n\n  return (\n    <div>\n      <p>Count: {count}</p>\n      <button onClick={() => setCount(count + 1)}>\n        Increment\n      </button>\n    </div>\n  );\n}\n```\n\nIn this example:\n- useState(0) initializes count to 0\n- setCount updates the state and triggers a re-render\n- Each time the button is clicked, count increases by 1",
+        "timestamp": 1702501010000,
+        "tokens": {
+          "input": 0,
+          "output": 180
+        }
+      }
+    ],
+    "metadata": {
+      "model": "claude-3-sonnet",
+      "temperature": 0.7,
+      "maxTokens": 2000,
+      "tags": ["react", "javascript", "learning"],
+      "notes": "Great explanation of React hooks with examples"
+    }
+  },
+  {
+    "id": "session-1702600000000-def456",
+    "title": "TypeScript Types for API Response",
+    "harness": "github-copilot",
+    "created": 1702600000000,
+    "updated": 1702602000000,
+    "messages": [
+      {
+        "id": "msg-1",
+        "role": "user",
+        "content": "How do I define TypeScript types for a complex API response?",
+        "timestamp": 1702600000000,
+        "tokens": {
+          "input": 14,
+          "output": 0
+        }
+      },
+      {
+        "id": "msg-2",
+        "role": "assistant",
+        "content": "You can define TypeScript types using interfaces or types. Here's a comprehensive approach:\n\n```typescript\ninterface User {\n  id: number;\n  name: string;\n  email: string;\n}\n\ninterface ApiResponse<T> {\n  status: 'success' | 'error';\n  data: T;\n  timestamp: number;\n  message?: string;\n}\n\ntype UserResponse = ApiResponse<User>;\n```\n\nThis approach is generic and reusable for different response types.",
+        "timestamp": 1702600010000,
+        "tokens": {
+          "input": 0,
+          "output": 150
+        }
+      }
+    ],
+    "metadata": {
+      "model": "gpt-4",
+      "temperature": 0.5,
+      "maxTokens": 1500,
+      "tags": ["typescript", "api", "types"],
+      "notes": "Quick reference for API typing patterns"
+    }
+  },
+  {
+    "id": "session-1702700000000-ghi789",
+    "title": "Debugging Performance Issues",
+    "harness": "openai-code",
+    "created": 1702700000000,
+    "updated": 1702703000000,
+    "messages": [
+      {
+        "id": "msg-1",
+        "role": "user",
+        "content": "My React component is re-rendering too often. How do I debug this?",
+        "timestamp": 1702700000000,
+        "tokens": {
+          "input": 16,
+          "output": 0
+        }
+      },
+      {
+        "id": "msg-2",
+        "role": "assistant",
+        "content": "Here are several techniques to debug excessive re-renders:\n\n1. **React DevTools Profiler**\n   - Open React DevTools > Profiler tab\n   - Record interactions and see which components re-render\n   - Look for unexpected re-renders\n\n2. **Why Did You Render Library**\n   - Install: npm install @welldone-software/why-did-you-render\n   - Logs which props/state changes caused re-renders\n\n3. **Console Logging**\n   - Add console.log at the start of your component\n   - Track how often it's called\n\n4. **Common Causes**\n   - Objects created in render (new {})\n   - Arrow functions in render\n   - Missing dependency array in useEffect\n   - Parent component re-renders",
+        "timestamp": 1702700010000,
+        "tokens": {
+          "input": 0,
+          "output": 200
+        }
+      },
+      {
+        "id": "msg-3",
+        "role": "user",
+        "content": "Can you show me how to use useMemo to optimize?",
+        "timestamp": 1702701000000,
+        "tokens": {
+          "input": 11,
+          "output": 0
+        }
+      },
+      {
+        "id": "msg-4",
+        "role": "assistant",
+        "content": "```typescript\nimport { useMemo, useCallback } from 'react';\n\nfunction MyComponent({ items }) {\n  // Memoize expensive computation\n  const filteredItems = useMemo(() => {\n    return items.filter(item => item.active);\n  }, [items]);\n\n  // Memoize callback\n  const handleClick = useCallback(() => {\n    // Handle click\n  }, []);\n\n  return (\n    <div>\n      {filteredItems.map(item => (\n        <ItemComponent key={item.id} {...item} onItemClick={handleClick} />\n      ))}\n    </div>\n  );\n}\n```\n\nKey points:\n- useMemo caches the result until dependencies change\n- useCallback memoizes functions to prevent child re-renders\n- Only use when you have a proven performance issue",
+        "timestamp": 1702701010000,
+        "tokens": {
+          "input": 0,
+          "output": 180
+        }
+      }
+    ],
+    "metadata": {
+      "model": "gpt-4",
+      "temperature": 0.6,
+      "maxTokens": 2000,
+      "tags": ["performance", "react", "debugging"],
+      "notes": "Comprehensive guide for debugging React performance"
+    }
+  }
+]
