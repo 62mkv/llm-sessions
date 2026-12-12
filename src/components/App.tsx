@@ -16,6 +16,7 @@ export const App: React.FC = () => {
   const setSessions = useSessionStore((state) => state.setSessions)
   const setLoading = useSessionStore((state) => state.setLoading)
   const setError = useSessionStore((state) => state.setError)
+  const clearFilters = useSessionStore((state) => state.clearFilters)
 
   React.useEffect(() => {
     let active = true
@@ -45,10 +46,14 @@ export const App: React.FC = () => {
   }, [setError, setLoading, setSessions])
 
   React.useEffect(() => {
-    const handleHashChange = () => setRouteSessionId(readRouteSessionId())
+    const handleHashChange = () => {
+      const nextRouteSessionId = readRouteSessionId()
+      setRouteSessionId(nextRouteSessionId)
+      if (!nextRouteSessionId) clearFilters()
+    }
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [])
+  }, [clearFilters])
 
   const routedSession = sessions.find((session) => session.id === routeSessionId)
 

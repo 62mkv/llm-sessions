@@ -87,6 +87,10 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       filtered = filtered.filter((s) => s.harness === query.harness)
     }
 
+    if (query.project) {
+      filtered = filtered.filter((s) => s.metadata?.cwd === query.project)
+    }
+
     if (query.tags && query.tags.length > 0) {
       filtered = filtered.filter((s) =>
         query.tags!.some((tag) => s.metadata?.tags?.includes(tag))

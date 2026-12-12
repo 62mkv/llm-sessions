@@ -53,6 +53,7 @@ export interface SessionStats {
 export interface SearchQuery {
   text?: string
   harness?: SessionHarness
+  project?: string
   tags?: string[]
   dateFrom?: number
   dateTo?: number

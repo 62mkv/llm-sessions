@@ -2,7 +2,9 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync, readdirSync } from 'node:fs'
+import type { Dirent } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 
 type Harness = 'claude-code' | 'openai-code' | 'github-copilot' | 'pi' | 'other'
 type Role = 'user' | 'assistant'
@@ -57,6 +59,7 @@ interface SourceFile {
   path: string
   harness: Harness
   format: 'claude-jsonl' | 'pi-jsonl' | 'copilot-jsonl' | 'codex-jsonl' | 'vscode-json'
+  cwd?: string
 }
 
 const home = os.homedir()
@@ -66,6 +69,7 @@ const localCacheMs = 15_000
 let cachedResult: IndexedResult | null = null
 let cachedAt = 0
 let pendingResult: Promise<IndexedResult> | null = null
+let agentSessionTitleCache: Array<{ title: string; created: number }> | null = null
 
 export async function indexLocalSessions(forceRefresh = false): Promise<IndexedResult> {
   if (!forceRefresh && cachedResult && Date.now() - cachedAt < localCacheMs) {
@@ -88,6 +92,7 @@ export async function indexLocalSessions(forceRefresh = false): Promise<IndexedR
 }
 
 async function scanLocalSessions(): Promise<IndexedResult> {
+  loadAgentSessionTitles()
   const roots = await discoverRoots()
   const files: SourceFile[] = []
 
@@ -197,6 +202,121 @@ function editorUserRoots(): string[] {
   return Array.from(new Set(roots.map((root) => path.resolve(root))))
 }
 
+async function readVsCodeWorkspaceCwd(workspaceStorageDirectory: string): Promise<string | undefined> {
+  try {
+    const data = JSON.parse(
+      await fs.readFile(path.join(workspaceStorageDirectory, 'workspace.json'), 'utf8')
+    ) as Record<string, unknown>
+    const folder = stringValue(data.folder)
+    if (!folder) return undefined
+    return decodeFileUri(folder)
+  } catch {
+    return undefined
+  }
+}
+
+function decodeFileUri(value: string): string {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'file:') return value
+    let decoded = decodeURIComponent(url.pathname)
+    if (/^\/[A-Za-z]:\//.test(decoded)) decoded = decoded.slice(1)
+    return decoded.replace(/\//g, path.sep)
+  } catch {
+    return value
+  }
+}
+
+function loadAgentSessionTitles(): void {
+  if (agentSessionTitleCache) return
+  agentSessionTitleCache = []
+
+  for (const root of editorUserRoots()) {
+    const workspaceStorage = path.join(root, 'workspaceStorage')
+    if (!existsSync(workspaceStorage)) continue
+
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(workspaceStorage, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      const databasePath = path.join(workspaceStorage, entry.name, 'state.vscdb')
+      if (!existsSync(databasePath)) continue
+
+      try {
+        const database = new DatabaseSync(databasePath, { readOnly: true })
+        const row = database.prepare(
+          "SELECT value FROM ItemTable WHERE key = 'agentSessions.model.cache'"
+        ).get() as { value?: string } | undefined
+        database.close()
+        if (!row?.value) continue
+
+        const sessions = JSON.parse(row.value) as Array<{
+          label?: string
+          timing?: { created?: number }
+        }>
+        for (const session of sessions) {
+          if (session.label && Number.isFinite(session.timing?.created)) {
+            agentSessionTitleCache!.push({
+              title: session.label,
+              created: session.timing!.created!,
+            })
+          }
+        }
+      } catch {
+        // State databases may be locked or use unsupported SQLite features.
+      }
+    }
+  }
+}
+
+function findAgentSessionTitle(created: number): string {
+  if (!created || !agentSessionTitleCache) return ''
+  let nearest: { title: string; created: number } | undefined
+  let nearestDistance = Infinity
+
+  for (const session of agentSessionTitleCache) {
+    const distance = Math.abs(session.created - created)
+    if (distance < nearestDistance) {
+      nearest = session
+      nearestDistance = distance
+    }
+  }
+
+  return nearestDistance <= 5 * 60 * 1000 ? nearest?.title || '' : ''
+}
+
+async function readCopilotWorkspaceTitle(sessionDirectory: string): Promise<string> {
+  try {
+    const yaml = await fs.readFile(path.join(sessionDirectory, 'workspace.yaml'), 'utf8')
+    const nameLine = yaml
+      .split(/\r?\n/)
+      .find((line) => /^name\s*:/i.test(line))
+    if (!nameLine) return ''
+
+    let value = nameLine.replace(/^name\s*:\s*/i, '').trim()
+    if (
+      value.startsWith('"') &&
+      value.endsWith('"')
+    ) {
+      try {
+        value = JSON.parse(value)
+      } catch {
+        value = value.slice(1, -1).replace(/\\r/g, '\r').replace(/\\n/g, '\n')
+      }
+    } else if (value.startsWith("'") && value.endsWith("'")) {
+      value = value.slice(1, -1).replace(/''/g, "'")
+    }
+    return value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim()
+  } catch {
+    return ''
+  }
+}
+
 async function collectSourceFiles(
   root: string,
   harness: Harness,
@@ -226,7 +346,10 @@ async function collectSourceFiles(
       }
 
       if (!entry.isFile() || !isSourceFile(fullPath, directory, format)) return
-      files.push({ path: fullPath, harness, format })
+      const cwd = format === 'vscode-json'
+        ? await readVsCodeWorkspaceCwd(path.dirname(path.dirname(fullPath)))
+        : undefined
+      files.push({ path: fullPath, harness, format, cwd })
     })
   }
 
@@ -261,6 +384,8 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
   let updated = 0
   let cwd = ''
   let model = ''
+  let copilotInputTokens = 0
+  let copilotOutputTokens = 0
 
   try {
     for await (const line of lines) {
@@ -356,6 +481,39 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           cwd ||= stringValue(context.cwd)
           model ||= stringValue(data.selectedModel)
         }
+        if (record.type === 'session.usage_record') {
+          const usage = asObject(data.usage)
+          const copilotUsage = asObject(usage.copilotUsage)
+          const tokenDetails = Array.isArray(copilotUsage.tokenDetails)
+            ? copilotUsage.tokenDetails
+            : []
+          const detailedInput = tokenDetails.reduce((total, value) => {
+            const detail = asObject(value)
+            return detail.tokenType === 'input'
+              ? total + numberValue(detail.tokenCount)
+              : total
+          }, 0)
+          const cacheRead = numberValue(usage.cacheReadTokens)
+          const cacheWrite = numberValue(usage.cacheWriteTokens)
+          const fallbackInput =
+            (numberValue(usage.inputTokens) || numberValue(usage.input_tokens)) -
+            cacheRead -
+            cacheWrite
+          const input = detailedInput > 0 ? detailedInput : Math.max(0, fallbackInput)
+          const output =
+            numberValue(usage.outputTokens) ||
+            numberValue(usage.output_tokens)
+          copilotInputTokens += input
+          copilotOutputTokens += output
+          model ||= stringValue(usage.model)
+        }
+        if (!title) {
+          title =
+            stringValue(data.title) ||
+            stringValue(data.summary) ||
+            stringValue(data.customTitle) ||
+            stringValue(data.sessionTitle)
+        }
         if (record.type === 'tool.execution_complete') {
           attachToolResult(
             toolCallsById,
@@ -438,6 +596,24 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
     input.destroy()
   }
 
+  if (source.format === 'copilot-jsonl') {
+    const hostTitle = findAgentSessionTitle(created)
+    if (hostTitle) title = hostTitle
+
+    const workspaceTitle = await readCopilotWorkspaceTitle(path.dirname(source.path))
+    if (!hostTitle && workspaceTitle) title = workspaceTitle
+  }
+
+  if (source.format === 'copilot-jsonl' && (copilotInputTokens > 0 || copilotOutputTokens > 0)) {
+    const assistantMessage = [...messages].reverse().find((message) => message.role === 'assistant')
+    if (assistantMessage) {
+      assistantMessage.tokens = {
+        input: copilotInputTokens,
+        output: copilotOutputTokens,
+      }
+    }
+  }
+
   return buildSession(source, id, title, cwd, model, messages, created, updated)
 }
 
@@ -483,7 +659,16 @@ async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | nul
     model ||= stringValue(request.modelId)
   }
 
-  return buildSession(source, id, stringValue(data.customTitle), '', model, messages, created, updated)
+  return buildSession(
+    source,
+    id,
+    stringValue(data.customTitle),
+    source.cwd || '',
+    model,
+    messages,
+    created,
+    updated
+  )
 }
 
 function extractVsCodeResponse(request: Record<string, unknown>): {
