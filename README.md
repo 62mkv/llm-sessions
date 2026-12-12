@@ -7,6 +7,7 @@ A web application for searching, reading, summarizing, and collecting statistics
 - **Search & Filter**: Full-text search across session titles and content
 - **Multi-Harness Support**: View sessions from Claude Code, OpenAI Code, GitHub Copilot, Pi, and other LLM harnesses
 - **Statistics**: Aggregate statistics on sessions, messages, and tokens
+- **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
 - **Import/Export**: Load sessions from JSON files and export your collection
 - **Session Details**: View complete conversation history with timestamps and token counts
 - **Tags & Metadata**: Organize and filter sessions by custom tags and metadata
@@ -39,6 +40,21 @@ npm run dev
 ```
 
 The application will open at `http://localhost:5173`
+
+On startup, the Vite server indexes sessions read-only from well-known local paths. The browser
+cannot access these profile files directly, so local discovery is available while running the app
+through `npm run dev` or `npm run preview`.
+
+Supported default locations include:
+
+- Claude Code: `~/.claude/projects/**/*.jsonl`
+- OpenAI Codex: `~/.codex/sessions/**/*.jsonl`
+- Pi: `~/.pi/agent/sessions/**/*.jsonl`
+- GitHub Copilot CLI: `~/.copilot/session-state/**/events.jsonl`
+- VS Code, Insiders, VSCodium, Cursor, and Windsurf chat session JSON files in their user profiles
+
+Indexing never writes to, deletes, or renames a discovered session file. Use **Refresh local** to
+rescan those locations.
 
 ### Build
 
@@ -105,11 +121,13 @@ Sessions should be JSON files with the following structure:
 
 ## Usage
 
-1. **Import Sessions**: Click "Import" and select JSON files containing your sessions
-2. **Search**: Use the search bar to find sessions by title or content
-3. **View Details**: Click on a session to see the full conversation history
-4. **Statistics**: Switch to the Statistics tab to see aggregate insights
-5. **Export**: Export all sessions to a JSON file for backup or sharing
+1. **Wait for indexing**: Local sessions are loaded automatically when the app starts
+2. **Refresh**: Click "Refresh local" to rescan profile directories
+3. **Import Sessions**: Click "Import" to add JSON files containing sessions
+4. **Search**: Use the search bar to find sessions by title or content
+5. **View Details**: Click on a session to see the full conversation history
+6. **Statistics**: Switch to the Statistics tab to see aggregate insights
+7. **Export**: Export all sessions to a JSON file for backup or sharing
 
 ## Technologies
 

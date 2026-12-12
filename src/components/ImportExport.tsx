@@ -1,10 +1,10 @@
 import React from 'react'
-import { Upload, Download, Trash2 } from 'lucide-react'
+import { Upload, Download, Trash2, RefreshCw } from 'lucide-react'
 import { useSessionStore } from '@/store/sessions'
-import { loadSessionsFromFiles, exportSessionsToJSON } from '@/utils/helpers'
+import { loadLocalSessions, loadSessionsFromFiles, exportSessionsToJSON } from '@/utils/helpers'
 
 export const ImportExport: React.FC = () => {
-  const { sessions, setSessions, setError } = useSessionStore()
+  const { sessions, setSessions, setError, loading, setLoading } = useSessionStore()
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -51,6 +51,26 @@ export const ImportExport: React.FC = () => {
     }
   }
 
+  const handleRefresh = async () => {
+    setLoading(true)
+    try {
+      const importedSessions = sessions.filter((session) => !session.metadata?.sourcePath)
+      const result = await loadLocalSessions(true)
+      setSessions([...result.sessions, ...importedSessions])
+      setError(
+        result.failedFiles > 0
+          ? `Indexed ${result.sessions.length} sessions; skipped ${result.failedFiles} unreadable files`
+          : null
+      )
+    } catch (error) {
+      setError(
+        error instanceof Error ? `Local indexing failed: ${error.message}` : 'Local indexing failed'
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4">
       <div className="mb-4">
@@ -58,7 +78,16 @@ export const ImportExport: React.FC = () => {
         <p className="text-sm text-gray-600">Import/export sessions or clear all data</p>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={handleRefresh}
+          disabled={loading}
+          className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 font-medium text-white hover:bg-purple-700 disabled:cursor-wait disabled:opacity-60"
+        >
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          Refresh local
+        </button>
+
         <button
           onClick={() => fileInputRef.current?.click()}
           className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
@@ -95,6 +124,9 @@ export const ImportExport: React.FC = () => {
 
       <p className="mt-3 text-xs text-gray-500">
         {sessions.length} session{sessions.length !== 1 ? 's' : ''} loaded
+      </p>
+      <p className="mt-1 text-xs text-gray-500">
+        Local profile files are only read; this app never modifies them.
       </p>
     </div>
   )

@@ -14,22 +14,25 @@
     "index-sessions": "node dist/cli/index-sessions.js"
   },
   "dependencies": {
+    "fuse.js": "^7.0.0",
+    "lucide-react": "^0.263.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "lucide-react": "^0.263.1",
-    "zustand": "^4.4.1",
-    "fuse.js": "^7.0.0"
+    "zustand": "^4.4.1"
   },
   "devDependencies": {
-    "typescript": "^5.3.3",
-    "vite": "^5.0.0",
-    "@vitejs/plugin-react": "^4.2.0",
-    "tailwindcss": "^3.3.6",
-    "postcss": "^8.4.31",
-    "autoprefixer": "^10.4.16",
-    "eslint": "^8.55.0",
+    "@types/node": "^20.19.43",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
     "@typescript-eslint/eslint-plugin": "^6.13.2",
     "@typescript-eslint/parser": "^6.13.2",
-    "prettier": "^3.1.0"
+    "@vitejs/plugin-react": "^4.2.0",
+    "autoprefixer": "^10.4.16",
+    "eslint": "^8.55.0",
+    "postcss": "^8.4.31",
+    "prettier": "^3.1.0",
+    "tailwindcss": "^3.3.6",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.0"
   }
 }

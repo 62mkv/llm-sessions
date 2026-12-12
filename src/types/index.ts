@@ -24,6 +24,9 @@ export interface Session {
     maxTokens?: number
     tags?: string[]
     notes?: string
+    cwd?: string
+    sourcePath?: string
+    readOnly?: boolean
   }
 }
 

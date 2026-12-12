@@ -66,6 +66,28 @@ export async function loadSessionsFromFiles(files: FileList): Promise<Session[]>
   return sessions
 }
 
+export interface LocalSessionIndex {
+  sessions: Session[]
+  scannedFiles: number
+  failedFiles: number
+  scannedRoots: string[]
+  indexedAt: number
+}
+
+export async function loadLocalSessions(forceRefresh = false): Promise<LocalSessionIndex> {
+  const query = forceRefresh ? '?refresh=1' : ''
+  const response = await fetch(`/api/local-sessions${query}`, {
+    headers: { Accept: 'application/json' },
+  })
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}))
+    throw new Error(body.error || `Local indexing failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
 export function exportSessionsToJSON(sessions: Session[]): string {
   return JSON.stringify(sessions, null, 2)
 }

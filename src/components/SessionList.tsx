@@ -10,12 +10,16 @@ interface SessionListProps {
 }
 
 export const SessionList: React.FC<SessionListProps> = ({ onSelectSession, selectedId }) => {
-  const { filteredSessions } = useSessionStore()
+  const { filteredSessions, loading } = useSessionStore()
 
   if (filteredSessions.length === 0) {
     return (
       <div className="rounded-lg border border-gray-200 bg-gray-50 p-8 text-center">
-        <p className="text-gray-500">No sessions found. Import some sessions to get started.</p>
+        <p className="text-gray-500">
+          {loading
+            ? 'Indexing local sessions from your AI profiles...'
+            : 'No local sessions found. Import a session file or check supported profile paths.'}
+        </p>
       </div>
     )
   }

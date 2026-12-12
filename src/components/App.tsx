@@ -6,10 +6,42 @@ import { Statistics } from './Statistics'
 import { ImportExport } from './ImportExport'
 import { ErrorBanner } from './ErrorBanner'
 import type { Session } from '@/types'
+import { useSessionStore } from '@/store/sessions'
+import { loadLocalSessions } from '@/utils/helpers'
 
 export const App: React.FC = () => {
   const [selectedSession, setSelectedSession] = React.useState<Session | null>(null)
   const [view, setView] = React.useState<'list' | 'stats'>('list')
+  const setSessions = useSessionStore((state) => state.setSessions)
+  const setLoading = useSessionStore((state) => state.setLoading)
+  const setError = useSessionStore((state) => state.setError)
+
+  React.useEffect(() => {
+    let active = true
+
+    const indexSessions = async () => {
+      setLoading(true)
+      try {
+        const result = await loadLocalSessions()
+        if (active) setSessions(result.sessions)
+      } catch (error) {
+        if (active) {
+          setError(
+            error instanceof Error
+              ? `Unable to index local sessions: ${error.message}`
+              : 'Unable to index local sessions'
+          )
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    void indexSessions()
+    return () => {
+      active = false
+    }
+  }, [setError, setLoading, setSessions])
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -18,7 +50,7 @@ export const App: React.FC = () => {
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           <h1 className="text-3xl font-bold text-gray-900">LLM Sessions Viewer</h1>
           <p className="mt-1 text-sm text-gray-600">
-            Search, read, summarize, and collect statistics from LLM sessions
+            Search, read, summarize, and collect statistics from locally indexed LLM sessions
           </p>
         </div>
       </header>
