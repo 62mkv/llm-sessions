@@ -1,10 +1,20 @@
 export type SessionHarness = 'claude-code' | 'openai-code' | 'github-copilot' | 'pi' | 'other'
 
+export interface ToolCall {
+  id: string
+  name: string
+  input?: unknown
+  result?: string
+  isError?: boolean
+}
+
 export interface Message {
   id: string
   role: 'user' | 'assistant'
   content: string
   timestamp: number
+  reasoning?: string
+  toolCalls?: ToolCall[]
   tokens?: {
     input?: number
     output?: number

@@ -1,17 +1,18 @@
 import React from 'react'
 import { SearchBar } from './SearchBar'
 import { SessionList } from './SessionList'
-import { SessionDetail } from './SessionDetail'
 import { Statistics } from './Statistics'
 import { ImportExport } from './ImportExport'
 import { ErrorBanner } from './ErrorBanner'
-import type { Session } from '@/types'
+import { SessionView } from './SessionView'
 import { useSessionStore } from '@/store/sessions'
 import { loadLocalSessions } from '@/utils/helpers'
 
 export const App: React.FC = () => {
-  const [selectedSession, setSelectedSession] = React.useState<Session | null>(null)
+  const [routeSessionId, setRouteSessionId] = React.useState(readRouteSessionId)
   const [view, setView] = React.useState<'list' | 'stats'>('list')
+  const sessions = useSessionStore((state) => state.sessions)
+  const loading = useSessionStore((state) => state.loading)
   const setSessions = useSessionStore((state) => state.setSessions)
   const setLoading = useSessionStore((state) => state.setLoading)
   const setError = useSessionStore((state) => state.setError)
@@ -42,6 +43,49 @@ export const App: React.FC = () => {
       active = false
     }
   }, [setError, setLoading, setSessions])
+
+  React.useEffect(() => {
+    const handleHashChange = () => setRouteSessionId(readRouteSessionId())
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
+
+  const routedSession = sessions.find((session) => session.id === routeSessionId)
+
+  if (routeSessionId && routedSession) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <SessionView
+          session={routedSession}
+          onBack={() => {
+            window.location.hash = ''
+          }}
+        />
+      </div>
+    )
+  }
+
+  if (routeSessionId) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <main className="mx-auto max-w-3xl px-4 py-16 text-center">
+          <p className="text-gray-600">
+            {loading ? 'Loading session...' : 'This session is not available in the current index.'}
+          </p>
+          {!loading && (
+            <button
+              onClick={() => {
+                window.location.hash = ''
+              }}
+              className="mt-4 font-medium text-purple-700"
+            >
+              Back to sessions
+            </button>
+          )}
+        </main>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -94,7 +138,11 @@ export const App: React.FC = () => {
           {/* Left Panel */}
           <div className="lg:col-span-2">
             {view === 'list' ? (
-              <SessionList onSelectSession={setSelectedSession} selectedId={selectedSession?.id} />
+              <SessionList
+                onSelectSession={(session) => {
+                  window.location.hash = `/sessions/${encodeURIComponent(session.id)}`
+                }}
+              />
             ) : (
               <Statistics />
             )}
@@ -102,11 +150,20 @@ export const App: React.FC = () => {
 
           {/* Right Panel */}
           <div className="space-y-6">
-            <SessionDetail session={selectedSession} />
             <ImportExport />
           </div>
         </div>
       </main>
     </div>
   )
+}
+
+function readRouteSessionId(): string | null {
+  const match = window.location.hash.match(/^#\/sessions\/(.+)$/)
+  if (!match) return null
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return null
+  }
 }

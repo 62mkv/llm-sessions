@@ -1,0 +1,245 @@
+import React from 'react'
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Copy,
+  FileText,
+  MessageCircle,
+  Terminal,
+  User,
+} from 'lucide-react'
+import type { Message, Session, ToolCall } from '@/types'
+import {
+  calculateSessionStats,
+  formatDate,
+  getHarnessColor,
+  getHarnessLabel,
+} from '@/utils/helpers'
+
+interface SessionViewProps {
+  session: Session
+  onBack: () => void
+}
+
+export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => {
+  const [copiedId, setCopiedId] = React.useState<string | null>(null)
+  const stats = calculateSessionStats(session)
+
+  const copy = async (text: string, id: string) => {
+    await navigator.clipboard.writeText(text)
+    setCopiedId(id)
+    window.setTimeout(() => setCopiedId(null), 1500)
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      <button
+        onClick={onBack}
+        className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-purple-700 hover:text-purple-900"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back to sessions
+      </button>
+
+      <section className="mb-8 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="break-words text-2xl font-bold text-gray-900">{session.title}</h1>
+            <p className="mt-2 break-all font-mono text-xs text-gray-500">{session.id}</p>
+          </div>
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-medium ${getHarnessColor(session.harness)}`}
+          >
+            {getHarnessLabel(session.harness)}
+          </span>
+        </div>
+
+        <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <Stat label="Messages" value={stats.messageCount.toLocaleString()} />
+          <Stat label="Last activity" value={stats.lastActivity} />
+          <Stat label="Duration" value={formatDuration(stats.duration)} />
+          <Stat label="Tokens" value={stats.tokenStats.total.toLocaleString()} />
+          {session.metadata?.model && <Stat label="Model" value={session.metadata.model} />}
+          {session.metadata?.cwd && (
+            <Stat label="Working directory" value={session.metadata.cwd} monospace />
+          )}
+          {session.metadata?.sourcePath && (
+            <Stat label="Source file" value={session.metadata.sourcePath} monospace />
+          )}
+        </dl>
+
+        {session.metadata?.readOnly && (
+          <p className="mt-4 flex items-center gap-2 text-xs text-gray-500">
+            <FileText className="h-4 w-4" />
+            Indexed read-only. The source session file is never modified.
+          </p>
+        )}
+      </section>
+
+      <section>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Conversation history ({session.messages.length})
+          </h2>
+        </div>
+        <div className="space-y-6">
+          {session.messages.map((message, index) => (
+            <MessageCard
+              key={`${message.id}:${index}`}
+              message={message}
+              copied={copiedId === message.id}
+              onCopy={copy}
+            />
+          ))}
+        </div>
+      </section>
+    </main>
+  )
+}
+
+interface StatProps {
+  label: string
+  value: string
+  monospace?: boolean
+}
+
+const Stat: React.FC<StatProps> = ({ label, value, monospace }) => (
+  <div>
+    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</dt>
+    <dd
+      className={`mt-1 break-words font-medium text-gray-900 ${monospace ? 'font-mono text-xs' : ''}`}
+    >
+      {value}
+    </dd>
+  </div>
+)
+
+interface MessageCardProps {
+  message: Message
+  copied: boolean
+  onCopy: (text: string, id: string) => void
+}
+
+const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) => {
+  const isUser = message.role === 'user'
+  const copyText = [
+    message.content,
+    message.reasoning ? `Reasoning:\n${message.reasoning}` : '',
+    ...(message.toolCalls || []).map((call) => {
+      return `${call.name}\n${formatValue(call.input)}\n${call.result || ''}`
+    }),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+  return (
+    <article
+      className={`rounded-xl border p-5 shadow-sm ${
+        isUser ? 'border-blue-200 bg-blue-50' : 'border-gray-200 bg-white'
+      }`}
+    >
+      <header className="mb-4 flex items-start justify-between gap-4">
+        <div className="flex items-center gap-2">
+          {isUser ? (
+            <User className="h-5 w-5 text-blue-700" />
+          ) : (
+            <MessageCircle className="h-5 w-5 text-purple-700" />
+          )}
+          <span className="font-semibold capitalize text-gray-900">{message.role}</span>
+          <span className="text-xs text-gray-500">{formatDate(message.timestamp)}</span>
+        </div>
+        <button
+          onClick={() => onCopy(copyText, message.id)}
+          className="rounded p-2 text-gray-500 hover:bg-black/5 hover:text-gray-800"
+          title="Copy message"
+        >
+          {copied ? (
+            <Check className="h-4 w-4 text-green-600" />
+          ) : (
+            <Copy className="h-4 w-4" />
+          )}
+        </button>
+      </header>
+
+      {message.reasoning && (
+        <details className="mb-4 rounded-lg border border-amber-200 bg-amber-50">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-amber-900">
+            <ChevronDown className="h-4 w-4" />
+            Reasoning
+          </summary>
+          <pre className="overflow-x-auto whitespace-pre-wrap border-t border-amber-200 px-4 py-3 text-xs text-amber-950">
+            {message.reasoning}
+          </pre>
+        </details>
+      )}
+
+      {message.content && (
+        <div className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800">
+          {message.content}
+        </div>
+      )}
+
+      {message.toolCalls && message.toolCalls.length > 0 && (
+        <div className="mt-5 space-y-3">
+          {message.toolCalls.map((toolCall, index) => (
+            <ToolCallDetails key={`${toolCall.id}:${index}`} toolCall={toolCall} />
+          ))}
+        </div>
+      )}
+
+      {message.tokens && (
+        <footer className="mt-4 text-xs text-gray-500">
+          Tokens: {message.tokens.input || 0} input · {message.tokens.output || 0} output
+        </footer>
+      )}
+    </article>
+  )
+}
+
+const ToolCallDetails: React.FC<{ toolCall: ToolCall }> = ({ toolCall }) => (
+  <details
+    className={`rounded-lg border ${
+      toolCall.isError ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'
+    }`}
+  >
+    <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm">
+      <Terminal className={`h-4 w-4 ${toolCall.isError ? 'text-red-600' : 'text-slate-600'}`} />
+      <span className="font-mono font-semibold text-gray-900">{toolCall.name}</span>
+      <span className={`text-xs ${toolCall.isError ? 'text-red-700' : 'text-gray-500'}`}>
+        {toolCall.isError ? 'failed' : toolCall.result !== undefined ? 'completed' : 'called'}
+      </span>
+    </summary>
+    <div className="space-y-3 border-t border-slate-200 px-4 py-3">
+      {toolCall.input !== undefined && (
+        <div>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Input</p>
+          <pre className="max-h-96 overflow-auto rounded bg-gray-900 p-3 text-xs text-gray-100">
+            {formatValue(toolCall.input)}
+          </pre>
+        </div>
+      )}
+      {toolCall.result !== undefined && (
+        <div>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Result</p>
+          <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-3 text-xs text-gray-800">
+            {toolCall.result}
+          </pre>
+        </div>
+      )}
+    </div>
+  </details>
+)
+
+function formatValue(value: unknown): string {
+  if (typeof value === 'string') return value
+  return JSON.stringify(value, null, 2)
+}
+
+function formatDuration(milliseconds: number): string {
+  const totalMinutes = Math.max(0, Math.round(milliseconds / 60_000))
+  if (totalMinutes < 60) return `${totalMinutes} min`
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  return minutes > 0 ? `${hours} hr ${minutes} min` : `${hours} hr`
+}

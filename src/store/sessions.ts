@@ -69,7 +69,17 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       filtered = filtered.filter(
         (s) =>
           s.title.toLowerCase().includes(text) ||
-          s.messages.some((m) => m.content.toLowerCase().includes(text))
+          s.messages.some(
+            (message) =>
+              message.content.toLowerCase().includes(text) ||
+              message.reasoning?.toLowerCase().includes(text) ||
+              message.toolCalls?.some(
+                (toolCall) =>
+                  toolCall.name.toLowerCase().includes(text) ||
+                  JSON.stringify(toolCall.input).toLowerCase().includes(text) ||
+                  toolCall.result?.toLowerCase().includes(text)
+              )
+          )
       )
     }
 

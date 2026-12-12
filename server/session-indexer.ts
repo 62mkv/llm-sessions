@@ -12,10 +12,20 @@ interface IndexedMessage {
   role: Role
   content: string
   timestamp: number
+  reasoning?: string
+  toolCalls?: IndexedToolCall[]
   tokens?: {
     input?: number
     output?: number
   }
+}
+
+interface IndexedToolCall {
+  id: string
+  name: string
+  input?: unknown
+  result?: string
+  isError?: boolean
 }
 
 interface IndexedSession {
@@ -244,6 +254,7 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
   const input = createReadStream(source.path, { encoding: 'utf8' })
   const lines = readline.createInterface({ input, crlfDelay: Infinity })
   const messageById = new Map<string, IndexedMessage>()
+  const toolCallsById = new Map<string, IndexedToolCall>()
   let id = path.parse(source.path).name
   let title = ''
   let created = 0
@@ -276,7 +287,10 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
         const message = asObject(record.message)
         const role = message.role === 'user' || message.role === 'assistant' ? message.role : null
         const content = extractText(message.content)
-        if (!role || !content) continue
+        const reasoning = extractReasoning(message.content)
+        const toolCalls = role === 'assistant' ? extractToolCalls(message.content) : []
+        attachToolResults(message.content, toolCallsById)
+        if (!role || (!content && !reasoning && toolCalls.length === 0)) continue
 
         const messageId = stringValue(message.id) || stringValue(record.uuid) || `${id}:${messages.length}`
         const usage = asObject(message.usage)
@@ -285,11 +299,14 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           role,
           content,
           timestamp: timestamp || created,
+          reasoning: reasoning || undefined,
+          toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
           tokens: role === 'assistant' ? {
             input: numberValue(usage.input_tokens),
             output: numberValue(usage.output_tokens),
           } : undefined,
         })
+        for (const toolCall of toolCalls) toolCallsById.set(toolCall.id, toolCall)
         model ||= stringValue(message.model)
       } else if (source.format === 'pi-jsonl') {
         if (record.type === 'session') {
@@ -300,9 +317,20 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
         if (record.type !== 'message') continue
 
         const message = asObject(record.message)
+        if (message.role === 'toolResult') {
+          attachToolResult(
+            toolCallsById,
+            stringValue(message.toolCallId),
+            extractText(message.content),
+            message.isError === true
+          )
+          continue
+        }
         const role = message.role === 'user' || message.role === 'assistant' ? message.role : null
         const content = extractText(message.content)
-        if (!role || !content) continue
+        const reasoning = extractReasoning(message.content)
+        const toolCalls = role === 'assistant' ? extractToolCalls(message.content) : []
+        if (!role || (!content && !reasoning && toolCalls.length === 0)) continue
 
         const usage = asObject(message.usage)
         const messageId = stringValue(record.id) || `${id}:${messages.length}`
@@ -311,11 +339,14 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           role,
           content,
           timestamp: parseTimestamp(message.timestamp) || timestamp || created,
+          reasoning: reasoning || undefined,
+          toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
           tokens: role === 'assistant' ? {
             input: numberValue(usage.input),
             output: numberValue(usage.output),
           } : undefined,
         })
+        for (const toolCall of toolCalls) toolCallsById.set(toolCall.id, toolCall)
         model ||= stringValue(message.model)
       } else if (source.format === 'copilot-jsonl') {
         const data = asObject(record.data)
@@ -325,11 +356,24 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           cwd ||= stringValue(context.cwd)
           model ||= stringValue(data.selectedModel)
         }
+        if (record.type === 'tool.execution_complete') {
+          attachToolResult(
+            toolCallsById,
+            stringValue(data.toolCallId),
+            toolResultText(data.result),
+            data.success !== true
+          )
+          continue
+        }
         if (record.type !== 'user.message' && record.type !== 'assistant.message') continue
 
         const role: Role = record.type === 'user.message' ? 'user' : 'assistant'
         const content = stringValue(data.content)
-        if (!content) continue
+        const reasoning = stringValue(data.reasoningText)
+        const toolCalls = role === 'assistant'
+          ? extractCopilotToolCalls(Array.isArray(data.toolRequests) ? data.toolRequests : [])
+          : []
+        if (!content && !reasoning && toolCalls.length === 0) continue
 
         const messageId = stringValue(data.messageId) || stringValue(record.id) || `${id}:${messages.length}`
         addMessage(messages, messageById, {
@@ -337,7 +381,10 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           role,
           content,
           timestamp: timestamp || created,
+          reasoning: reasoning || undefined,
+          toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
         })
+        for (const toolCall of toolCalls) toolCallsById.set(toolCall.id, toolCall)
         model ||= stringValue(data.model)
       } else if (source.format === 'codex-jsonl') {
         if (record.type === 'session_meta') {
@@ -345,9 +392,35 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           id = stringValue(payload.id) || id
           cwd ||= stringValue(payload.cwd)
         }
+        if (record.type === 'event_msg') continue
         if (record.type !== 'response_item') continue
 
         const payload = asObject(record.payload)
+        if (payload.type === 'function_call') {
+          const call = toToolCall(
+            stringValue(payload.call_id),
+            stringValue(payload.name),
+            parseJsonValue(payload.arguments)
+          )
+          toolCallsById.set(call.id, call)
+          addMessage(messages, messageById, {
+            id: stringValue(payload.id) || call.id,
+            role: 'assistant',
+            content: '',
+            timestamp: timestamp || created,
+            toolCalls: [call],
+          })
+          continue
+        }
+        if (payload.type === 'function_call_output') {
+          attachToolResult(
+            toolCallsById,
+            stringValue(payload.call_id),
+            stringValue(payload.output),
+            false
+          )
+          continue
+        }
         const role = payload.role === 'user' || payload.role === 'assistant' ? payload.role : null
         const content = extractText(payload.content)
         if (!role || !content) continue
@@ -373,6 +446,7 @@ async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | nul
   const id = stringValue(data.sessionId) || path.parse(source.path).name
   const requests = Array.isArray(data.requests) ? data.requests : []
   const messages: IndexedMessage[] = []
+  const toolCallsById = new Map<string, IndexedToolCall>()
   let created = parseTimestamp(data.creationDate)
   let updated = parseTimestamp(data.lastMessageDate)
   let model = ''
@@ -392,14 +466,16 @@ async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | nul
       })
     }
 
-    const responseText = extractVsCodeResponse(request)
-    if (responseText) {
+    const response = extractVsCodeResponse(request)
+    if (response.content || response.toolCalls.length > 0) {
       messages.push({
         id: `${stringValue(request.responseId) || requestId}:assistant`,
         role: 'assistant',
-        content: responseText,
+        content: response.content,
         timestamp: timestamp || 0,
+        toolCalls: response.toolCalls.length > 0 ? response.toolCalls : undefined,
       })
+      for (const toolCall of response.toolCalls) toolCallsById.set(toolCall.id, toolCall)
     }
 
     created ||= timestamp
@@ -410,24 +486,44 @@ async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | nul
   return buildSession(source, id, stringValue(data.customTitle), '', model, messages, created, updated)
 }
 
-function extractVsCodeResponse(request: Record<string, unknown>): string {
+function extractVsCodeResponse(request: Record<string, unknown>): {
+  content: string
+  toolCalls: IndexedToolCall[]
+} {
   const result = asObject(request.result)
   const metadata = asObject(result.metadata)
   const rounds = Array.isArray(metadata.toolCallRounds) ? metadata.toolCallRounds : []
-  const roundText = rounds
-    .map((round) => stringValue(asObject(round).response))
-    .filter(Boolean)
-    .join('\n\n')
-  if (roundText) return roundText
+  const roundText: string[] = []
+  const toolCalls: IndexedToolCall[] = []
+  for (const roundValue of rounds) {
+    const round = asObject(roundValue)
+    const response = stringValue(round.response)
+    if (response) roundText.push(response)
+    const calls = Array.isArray(round.toolCalls) ? round.toolCalls : []
+    for (const [index, callValue] of calls.entries()) {
+      const call = asObject(callValue)
+      toolCalls.push(toToolCall(
+        stringValue(call.id) || stringValue(call.toolCallId) || `${stringValue(request.requestId)}:${index}`,
+        stringValue(call.name) || stringValue(call.toolName) || 'Tool',
+        call.arguments ?? call.input
+      ))
+    }
+  }
+  if (roundText.length > 0 || toolCalls.length > 0) {
+    return { content: roundText.join('\n\n'), toolCalls }
+  }
 
   const response = Array.isArray(request.response) ? request.response : []
-  return response
-    .map((part) => {
-      const item = asObject(part)
-      return stringValue(item.value) || stringValue(item.text) || stringValue(item.content)
-    })
-    .filter(Boolean)
-    .join('\n\n')
+  return {
+    content: response
+      .map((part) => {
+        const item = asObject(part)
+        return stringValue(item.value) || stringValue(item.text) || stringValue(item.content)
+      })
+      .filter(Boolean)
+      .join('\n\n'),
+    toolCalls,
+  }
 }
 
 function buildSession(
@@ -479,6 +575,10 @@ function addMessage(
     }
     existing.timestamp = Math.max(existing.timestamp, message.timestamp)
     existing.tokens = message.tokens || existing.tokens
+    existing.reasoning = message.reasoning
+      ? [existing.reasoning, message.reasoning].filter(Boolean).join('\n')
+      : existing.reasoning
+    existing.toolCalls = [...(existing.toolCalls || []), ...(message.toolCalls || [])]
     return
   }
 
@@ -493,7 +593,12 @@ function extractText(value: unknown): string {
       .map((part) => {
         if (typeof part === 'string') return part
         const object = asObject(part)
-        if (object.type === 'thinking' || object.type === 'toolCall' || object.type === 'tool_use') return ''
+        if (
+          object.type === 'thinking' ||
+          object.type === 'toolCall' ||
+          object.type === 'tool_use' ||
+          object.type === 'tool_result'
+        ) return ''
         return stringValue(object.text) || stringValue(object.content)
       })
       .filter(Boolean)
@@ -501,6 +606,96 @@ function extractText(value: unknown): string {
       .trim()
   }
   return ''
+}
+
+function extractReasoning(value: unknown): string {
+  if (!Array.isArray(value)) return ''
+  return value
+    .map((part) => {
+      const item = asObject(part)
+      return item.type === 'thinking'
+        ? stringValue(item.thinking) || stringValue(item.text)
+        : ''
+    })
+    .filter(Boolean)
+    .join('\n')
+}
+
+function extractToolCalls(value: unknown): IndexedToolCall[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((part) => {
+    const item = asObject(part)
+    if (item.type === 'toolCall') {
+      return [toToolCall(stringValue(item.id), stringValue(item.name), item.arguments)]
+    }
+    if (item.type === 'tool_use') {
+      return [toToolCall(stringValue(item.id), stringValue(item.name), item.input)]
+    }
+    return []
+  })
+}
+
+function extractCopilotToolCalls(requests: unknown[]): IndexedToolCall[] {
+  return requests.map((value) => {
+    const request = asObject(value)
+    return toToolCall(
+      stringValue(request.toolCallId),
+      stringValue(request.name),
+      request.arguments
+    )
+  })
+}
+
+function attachToolResults(
+  value: unknown,
+  toolCallsById: Map<string, IndexedToolCall>
+): void {
+  if (!Array.isArray(value)) return
+  for (const part of value) {
+    const item = asObject(part)
+    if (item.type !== 'tool_result') continue
+    attachToolResult(
+      toolCallsById,
+      stringValue(item.tool_use_id),
+      extractText(item.content),
+      item.is_error === true
+    )
+  }
+}
+
+function attachToolResult(
+  toolCallsById: Map<string, IndexedToolCall>,
+  id: string,
+  result: string,
+  isError: boolean
+): void {
+  const call = toolCallsById.get(id)
+  if (!call) return
+  call.result = result
+  call.isError = isError
+}
+
+function toolResultText(value: unknown): string {
+  if (typeof value === 'string') return value
+  const result = asObject(value)
+  return stringValue(result.content) || stringValue(result.detailedContent) || JSON.stringify(value, null, 2)
+}
+
+function parseJsonValue(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    return value
+  }
+}
+
+function toToolCall(id: string, name: string, input: unknown): IndexedToolCall {
+  return {
+    id: id || `${name}:${Date.now()}:${Math.random()}`,
+    name: name || 'Tool',
+    input,
+  }
 }
 
 function titleFrom(value: string): string {

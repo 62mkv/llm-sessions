@@ -9,7 +9,8 @@ A web application for searching, reading, summarizing, and collecting statistics
 - **Statistics**: Aggregate statistics on sessions, messages, and tokens
 - **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
 - **Import/Export**: Load sessions from JSON files and export your collection
-- **Session Details**: View complete conversation history with timestamps and token counts
+- **Session View**: Open a dedicated conversation page with complete history, reasoning, tool calls,
+  tool inputs/results, timestamps, and token counts
 - **Tags & Metadata**: Organize and filter sessions by custom tags and metadata
 
 ## Project Structure
@@ -125,7 +126,8 @@ Sessions should be JSON files with the following structure:
 2. **Refresh**: Click "Refresh local" to rescan profile directories
 3. **Import Sessions**: Click "Import" to add JSON files containing sessions
 4. **Search**: Use the search bar to find sessions by title or content
-5. **View Details**: Click on a session to see the full conversation history
+5. **View a Session**: Click a session card to open its full conversation history, including
+   reasoning and expandable tool calls
 6. **Statistics**: Switch to the Statistics tab to see aggregate insights
 7. **Export**: Export all sessions to a JSON file for backup or sharing
 
