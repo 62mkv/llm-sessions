@@ -5,6 +5,7 @@ import { Statistics } from './Statistics'
 import { ImportExport } from './ImportExport'
 import { ErrorBanner } from './ErrorBanner'
 import { SessionView } from './SessionView'
+import { AppVersion } from './AppVersion'
 import { useSessionStore } from '@/store/sessions'
 import { loadLocalSessions } from '@/utils/helpers'
 
@@ -64,6 +65,7 @@ export const App: React.FC = () => {
             window.location.hash = ''
           }}
         />
+        <AppVersion />
       </div>
     )
   }
@@ -86,6 +88,7 @@ export const App: React.FC = () => {
             </button>
           )}
         </main>
+        <AppVersion />
       </div>
     )
   }
@@ -157,6 +160,7 @@ export const App: React.FC = () => {
           </div>
         </div>
       </main>
+      <AppVersion />
     </div>
   )
 }
