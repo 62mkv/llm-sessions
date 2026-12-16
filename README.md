@@ -76,6 +76,10 @@ npm run build
 npm run preview
 ```
 
+## Versioning
+
+Bump the `version` in `package.json` in every commit that changes executable code. Documentation-only changes do not require a version bump.
+
 ## Session Format
 
 Sessions should be JSON files with the following structure:
