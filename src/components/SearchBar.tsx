@@ -2,14 +2,12 @@ import React from 'react'
 import { Search } from 'lucide-react'
 import { useSessionStore } from '@/store/sessions'
 import { getHarnessLabel } from '@/utils/helpers'
-import type { SessionHarness } from '@/types'
+import type { SearchQuery, SessionHarness } from '@/types'
 
 export const SearchBar: React.FC = () => {
-  const [text, setText] = React.useState('')
-  const [harness, setHarness] = React.useState<SessionHarness | ''>('')
-  const [project, setProject] = React.useState('')
   const sessions = useSessionStore((state) => state.sessions)
-  const { search } = useSessionStore()
+  const query = useSessionStore((state) => state.query)
+  const search = useSessionStore((state) => state.search)
 
   const projects = React.useMemo(
     () =>
@@ -30,15 +28,10 @@ export const SearchBar: React.FC = () => {
     [sessions]
   )
 
-  const applyFilters = (
-    nextText = text,
-    nextHarness: SessionHarness | '' = harness,
-    nextProject = project
-  ) => {
+  const applyFilters = (changes: Partial<SearchQuery>) => {
     search({
-      text: nextText.trim() || undefined,
-      harness: nextHarness || undefined,
-      project: nextProject || undefined,
+      ...query,
+      ...changes,
       sortBy: 'updated',
       sortOrder: 'desc',
     })
@@ -51,10 +44,9 @@ export const SearchBar: React.FC = () => {
         <input
           type="text"
           placeholder="Search sessions by title or content..."
-          value={text}
+          value={query.text || ''}
           onChange={(e) => {
-            setText(e.target.value)
-            applyFilters(e.target.value)
+            applyFilters({ text: e.target.value })
           }}
           className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
         />
@@ -63,10 +55,9 @@ export const SearchBar: React.FC = () => {
         <label className="text-sm text-gray-600">
           Project
           <select
-            value={project}
+            value={query.project || ''}
             onChange={(e) => {
-              setProject(e.target.value)
-              applyFilters(text, harness, e.target.value)
+              applyFilters({ project: e.target.value || undefined })
             }}
             className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
           >
@@ -81,11 +72,10 @@ export const SearchBar: React.FC = () => {
         <label className="text-sm text-gray-600">
           Harness
           <select
-            value={harness}
+            value={query.harness || ''}
             onChange={(e) => {
               const nextHarness = e.target.value as SessionHarness | ''
-              setHarness(nextHarness)
-              applyFilters(text, nextHarness)
+              applyFilters({ harness: nextHarness || undefined })
             }}
             className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
           >

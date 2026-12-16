@@ -9,7 +9,7 @@ import {
   Terminal,
   User,
 } from 'lucide-react'
-import type { Message, Session, ToolCall } from '@/types'
+import type { Compaction, Message, Session, ToolCall } from '@/types'
 import {
   calculateSessionStats,
   formatDate,
@@ -25,6 +25,14 @@ interface SessionViewProps {
 export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => {
   const [copiedId, setCopiedId] = React.useState<string | null>(null)
   const stats = calculateSessionStats(session)
+  const timeline = [
+    ...session.messages.map((message) => ({ kind: 'message' as const, timestamp: message.timestamp, message })),
+    ...(session.compactions || []).map((compaction) => ({
+      kind: 'compaction' as const,
+      timestamp: compaction.timestamp,
+      compaction,
+    })),
+  ].sort((a, b) => a.timestamp - b.timestamp)
 
   const copy = async (text: string, id: string) => {
     await navigator.clipboard.writeText(text)
@@ -84,19 +92,102 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
           </h2>
         </div>
         <div className="space-y-6">
-          {session.messages.map((message, index) => (
-            <MessageCard
-              key={`${message.id}:${index}`}
-              message={message}
-              copied={copiedId === message.id}
-              onCopy={copy}
-            />
-          ))}
+          {timeline.map((entry, index) =>
+            entry.kind === 'message' ? (
+              <MessageCard
+                key={`message:${entry.message.id}:${index}`}
+                message={entry.message}
+                copied={copiedId === entry.message.id}
+                onCopy={copy}
+              />
+            ) : (
+              <CompactionCard
+                key={`compaction:${entry.compaction.id}:${index}`}
+                compaction={entry.compaction}
+                messages={session.messages}
+                copiedId={copiedId}
+                onCopy={copy}
+              />
+            )
+          )}
         </div>
       </section>
     </main>
   )
 }
+
+const CompactionCard: React.FC<{
+  compaction: Compaction
+  messages: Message[]
+  copiedId: string | null
+  onCopy: (text: string, id: string) => void
+}> = ({ compaction, messages, copiedId, onCopy }) => (
+  <article className="rounded-xl border border-purple-200 bg-purple-50 p-5 shadow-sm">
+    <header className="mb-4 flex flex-wrap items-center gap-2">
+      <span className="font-semibold text-purple-900">Compaction</span>
+      <span className="text-xs text-gray-500">{formatDate(compaction.timestamp)}</span>
+      {compaction.tokensBefore !== undefined && (
+        <span className="text-xs text-gray-500">
+          {compaction.tokensBefore.toLocaleString()} tokens before compaction
+        </span>
+      )}
+    </header>
+    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-purple-800">
+      Compacted summary
+    </p>
+    {compaction.summary ? (
+      <div className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800">
+        {compaction.summary}
+      </div>
+    ) : (
+      <p className="text-sm text-gray-600">No summary was recorded.</p>
+    )}
+    {compaction.firstKeptEntryId && (
+      <p className="mt-4 break-all text-xs text-gray-600">
+        First retained entry ID: <span className="font-mono">{compaction.firstKeptEntryId}</span>
+      </p>
+    )}
+    {compaction.retainedMessageIds ? (
+      <details className="mt-4 rounded-lg border border-purple-200 bg-white">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-purple-900">
+          Retained parsed messages ({compaction.retainedMessageIds.length})
+        </summary>
+        <div className="space-y-3 border-t border-purple-200 p-4">
+          {compaction.retainedMessageIds.map((id) => {
+            const message = messages.find((item) => item.id === id)
+            return message ? (
+              <MessageCard key={id} message={message} copied={copiedId === id} onCopy={onCopy} />
+            ) : null
+          })}
+        </div>
+      </details>
+    ) : (
+      <p className="mt-2 text-xs text-gray-600">
+        Retained messages could not be reconstructed from the recorded entries.
+      </p>
+    )}
+    {compaction.retainedEntries && (
+      <details className="mt-4 rounded-lg border border-purple-200 bg-white">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-purple-900">
+          Retained raw entries ({compaction.retainedEntries.length})
+        </summary>
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words border-t border-purple-200 px-4 py-3 text-xs text-gray-800">
+          {formatValue(compaction.retainedEntries)}
+        </pre>
+      </details>
+    )}
+    {compaction.systemMessage && (
+      <details className="mt-4 rounded-lg border border-purple-200 bg-white">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-purple-900">
+          Recorded system message
+        </summary>
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words border-t border-purple-200 px-4 py-3 text-xs text-gray-800">
+          {compaction.systemMessage}
+        </pre>
+      </details>
+    )}
+  </article>
+)
 
 interface StatProps {
   label: string

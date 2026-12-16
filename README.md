@@ -11,6 +11,10 @@ A web application for searching, reading, summarizing, and collecting statistics
 - **Import/Export**: Load sessions from JSON files and export your collection
 - **Session View**: Open a dedicated conversation page with complete history, reasoning, tool calls,
   tool inputs/results, timestamps, and token counts
+- **Compaction history**: Pi compaction events show the recorded summary, retained parsed messages
+  and raw entries when their chain is available, and system message when recorded. This reflects
+  recorded data, not necessarily the complete prompt sent to the model. Other harnesses are not yet
+  supported.
 - **Tags & Metadata**: Organize and filter sessions by custom tags and metadata
 
 ## Project Structure
@@ -56,6 +60,8 @@ Supported default locations include:
 
 Indexing never writes to, deletes, or renames a discovered session file. Use **Refresh local** to
 rescan those locations.
+Search, project, and harness filters remain active when returning from a session or refreshing the
+local index.
 
 ### Build
 

@@ -21,6 +21,17 @@ export interface Message {
   }
 }
 
+export interface Compaction {
+  id: string
+  timestamp: number
+  summary: string
+  firstKeptEntryId?: string
+  retainedMessageIds?: string[]
+  retainedEntries?: unknown[]
+  tokensBefore?: number
+  systemMessage?: string
+}
+
 export interface Session {
   id: string
   title: string
@@ -28,6 +39,7 @@ export interface Session {
   created: number
   updated: number
   messages: Message[]
+  compactions?: Compaction[]
   metadata?: {
     model?: string
     temperature?: number

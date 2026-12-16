@@ -7,6 +7,7 @@ interface SessionStore {
   stats: SessionStats | null
   loading: boolean
   error: string | null
+  query: SearchQuery
 
   setSessions: (sessions: Session[]) => void
   setFilteredSessions: (sessions: Session[]) => void
@@ -28,9 +29,11 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   stats: null,
   loading: false,
   error: null,
+  query: {},
 
   setSessions: (sessions) => {
-    set({ sessions, filteredSessions: sessions })
+    set({ sessions })
+    get().search(get().query)
     updateStats(sessions)
   },
 
@@ -42,33 +45,34 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   addSession: (session) => {
     const { sessions } = get()
     const updated = [session, ...sessions]
-    set({ sessions: updated, filteredSessions: updated })
-    updateStats(updated)
+    get().setSessions(updated)
   },
 
   updateSession: (session) => {
     const { sessions } = get()
     const updated = sessions.map((s) => (s.id === session.id ? session : s))
-    set({ sessions: updated, filteredSessions: updated })
-    updateStats(updated)
+    get().setSessions(updated)
   },
 
   deleteSession: (id) => {
     const { sessions } = get()
     const updated = sessions.filter((s) => s.id !== id)
-    set({ sessions: updated, filteredSessions: updated })
-    updateStats(updated)
+    get().setSessions(updated)
   },
 
   search: (query) => {
     const { sessions } = get()
-    let filtered = sessions
+    let filtered = [...sessions]
 
-    if (query.text) {
-      const text = query.text.toLowerCase()
+    if (query.text?.trim()) {
+      const text = query.text.trim().toLowerCase()
       filtered = filtered.filter(
         (s) =>
           s.title.toLowerCase().includes(text) ||
+          s.compactions?.some((compaction) =>
+            compaction.summary.toLowerCase().includes(text) ||
+            compaction.systemMessage?.toLowerCase().includes(text)
+          ) ||
           s.messages.some(
             (message) =>
               message.content.toLowerCase().includes(text) ||
@@ -76,7 +80,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
               message.toolCalls?.some(
                 (toolCall) =>
                   toolCall.name.toLowerCase().includes(text) ||
-                  JSON.stringify(toolCall.input).toLowerCase().includes(text) ||
+                  (JSON.stringify(toolCall.input) || '').toLowerCase().includes(text) ||
                   toolCall.result?.toLowerCase().includes(text)
               )
           )
@@ -125,12 +129,11 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       return (aVal - bVal) * multiplier
     })
 
-    set({ filteredSessions: filtered })
+    set({ filteredSessions: filtered, query })
   },
 
   clearFilters: () => {
-    const { sessions } = get()
-    set({ filteredSessions: sessions })
+    get().search({})
   },
 }))
 

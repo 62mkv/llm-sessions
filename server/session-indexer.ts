@@ -30,6 +30,17 @@ interface IndexedToolCall {
   isError?: boolean
 }
 
+interface IndexedCompaction {
+  id: string
+  timestamp: number
+  summary: string
+  firstKeptEntryId?: string
+  retainedMessageIds?: string[]
+  retainedEntries?: Record<string, unknown>[]
+  tokensBefore?: number
+  systemMessage?: string
+}
+
 interface IndexedSession {
   id: string
   title: string
@@ -37,6 +48,7 @@ interface IndexedSession {
   created: number
   updated: number
   messages: IndexedMessage[]
+  compactions?: IndexedCompaction[]
   metadata: {
     model?: string
     tags: string[]
@@ -367,13 +379,17 @@ function isSourceFile(fullPath: string, directory: string, format: SourceFile['f
   return extension === '.jsonl'
 }
 
-async function parseSourceFile(source: SourceFile): Promise<IndexedSession | null> {
+export async function parseSourceFile(source: SourceFile): Promise<IndexedSession | null> {
   if (source.format === 'vscode-json') return parseVsCodeChat(source)
   return parseJsonLines(source)
 }
 
 async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null> {
   const messages: IndexedMessage[] = []
+  const compactions: IndexedCompaction[] = []
+  const piParents = new Map<string, string>()
+  const piEntries = new Map<string, Record<string, unknown>>()
+  const compactionParents = new Map<string, string>()
   const input = createReadStream(source.path, { encoding: 'utf8' })
   const lines = readline.createInterface({ input, crlfDelay: Infinity })
   const messageById = new Map<string, IndexedMessage>()
@@ -434,11 +450,29 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
         for (const toolCall of toolCalls) toolCallsById.set(toolCall.id, toolCall)
         model ||= stringValue(message.model)
       } else if (source.format === 'pi-jsonl') {
+        const entryId = stringValue(record.id)
+        if (entryId) {
+          piParents.set(entryId, stringValue(record.parentId))
+          piEntries.set(entryId, record)
+        }
         if (record.type === 'session') {
           id = stringValue(record.id) || id
           cwd ||= stringValue(record.cwd)
         }
         if (record.type === 'session_info') title = stringValue(record.name) || title
+        if (record.type === 'compaction') {
+          const compaction: IndexedCompaction = {
+            id: stringValue(record.id) || `${id}:compaction:${compactions.length}`,
+            timestamp: timestamp || created,
+            summary: stringValue(record.summary),
+            firstKeptEntryId: stringValue(record.firstKeptEntryId) || undefined,
+            tokensBefore: numberValue(record.tokensBefore),
+            systemMessage: stringValue(asObject(record.systemMessage).content) || undefined,
+          }
+          compactions.push(compaction)
+          compactionParents.set(compaction.id, stringValue(record.parentId))
+          continue
+        }
         if (record.type !== 'message') continue
 
         const message = asObject(record.message)
@@ -604,6 +638,26 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
     if (!hostTitle && workspaceTitle) title = workspaceTitle
   }
 
+  for (const compaction of compactions) {
+    const retained: string[] = []
+    const retainedEntries: Record<string, unknown>[] = []
+    const visited = new Set<string>()
+    let entryId = compactionParents.get(compaction.id) || ''
+    while (entryId && !visited.has(entryId)) {
+      visited.add(entryId)
+      const entry = piEntries.get(entryId)
+      if (!entry) break
+      retainedEntries.push(entry)
+      if (messageById.has(entryId)) retained.push(entryId)
+      if (entryId === compaction.firstKeptEntryId) {
+        compaction.retainedMessageIds = retained.reverse()
+        compaction.retainedEntries = retainedEntries.reverse()
+        break
+      }
+      entryId = piParents.get(entryId) || ''
+    }
+  }
+
   if (source.format === 'copilot-jsonl' && (copilotInputTokens > 0 || copilotOutputTokens > 0)) {
     const assistantMessage = [...messages].reverse().find((message) => message.role === 'assistant')
     if (assistantMessage) {
@@ -614,7 +668,9 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
     }
   }
 
-  return buildSession(source, id, title, cwd, model, messages, created, updated)
+  const session = buildSession(source, id, title, cwd, model, messages, created, updated)
+  if (session && compactions.length > 0) session.compactions = compactions
+  return session
 }
 
 async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | null> {
