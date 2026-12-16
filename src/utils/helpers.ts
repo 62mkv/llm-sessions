@@ -69,9 +69,11 @@ export async function loadSessionsFromFiles(files: FileList): Promise<Session[]>
 export interface LocalSessionIndex {
   sessions: Session[]
   scannedFiles: number
+  fetchedFiles: number
   failedFiles: number
   scannedRoots: string[]
   indexedAt: number
+  elapsedMs: number
 }
 
 export async function loadLocalSessions(forceRefresh = false): Promise<LocalSessionIndex> {

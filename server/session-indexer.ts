@@ -62,9 +62,11 @@ interface IndexedSession {
 interface IndexedResult {
   sessions: IndexedSession[]
   scannedFiles: number
+  fetchedFiles: number
   failedFiles: number
   scannedRoots: string[]
   indexedAt: number
+  elapsedMs: number
 }
 
 interface SourceFile {
@@ -72,30 +74,28 @@ interface SourceFile {
   harness: Harness
   format: 'claude-jsonl' | 'pi-jsonl' | 'copilot-jsonl' | 'codex-jsonl' | 'vscode-json'
   cwd?: string
+  revision: string
 }
 
 const home = os.homedir()
 const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming')
-const localCacheMs = 15_000
 
-let cachedResult: IndexedResult | null = null
-let cachedAt = 0
 let pendingResult: Promise<IndexedResult> | null = null
 let agentSessionTitleCache: Array<{ title: string; created: number }> | null = null
+let sessionCache = new Map<
+  string,
+  {
+    revision: string
+    refreshedAt: number
+    session: IndexedSession
+  }
+>()
 
 export async function indexLocalSessions(forceRefresh = false): Promise<IndexedResult> {
-  if (!forceRefresh && cachedResult && Date.now() - cachedAt < localCacheMs) {
-    return cachedResult
-  }
-
   if (pendingResult) return pendingResult
 
-  pendingResult = scanLocalSessions()
-    .then((result) => {
-      cachedResult = result
-      cachedAt = Date.now()
-      return result
-    })
+  pendingResult = scanLocalSessions(forceRefresh)
+    .then((result) => result)
     .finally(() => {
       pendingResult = null
     })
@@ -103,7 +103,9 @@ export async function indexLocalSessions(forceRefresh = false): Promise<IndexedR
   return pendingResult
 }
 
-async function scanLocalSessions(): Promise<IndexedResult> {
+async function scanLocalSessions(forceRefresh = false): Promise<IndexedResult> {
+  const startedAt = Date.now()
+  if (forceRefresh) agentSessionTitleCache = null
   loadAgentSessionTitles()
   const roots = await discoverRoots()
   const files: SourceFile[] = []
@@ -116,24 +118,49 @@ async function scanLocalSessions(): Promise<IndexedResult> {
   const uniqueFiles = Array.from(new Map(files.map((file) => [file.path, file])).values())
   const sessions: IndexedSession[] = []
   let failedFiles = 0
+  let fetchedFiles = 0
+  const foundPaths = new Set(uniqueFiles.map((file) => file.path))
 
   await forEachConcurrent(uniqueFiles, 6, async (file) => {
+    const cached = sessionCache.get(file.path)
+    if (cached?.revision === file.revision) {
+      sessions.push(cached.session)
+      return
+    }
+
     try {
       const parsed = await parseSourceFile(file)
-      if (parsed && parsed.messages.length > 0) sessions.push(parsed)
+      if (parsed && parsed.messages.length > 0) {
+        fetchedFiles += 1
+        sessions.push(parsed)
+        sessionCache.set(file.path, {
+          revision: file.revision,
+          refreshedAt: Date.now(),
+          session: parsed,
+        })
+      } else {
+        sessionCache.delete(file.path)
+      }
     } catch {
       failedFiles += 1
+      sessionCache.delete(file.path)
     }
   })
+
+  for (const cachedPath of sessionCache.keys()) {
+    if (!foundPaths.has(cachedPath)) sessionCache.delete(cachedPath)
+  }
 
   sessions.sort((a, b) => b.updated - a.updated)
 
   return {
     sessions,
     scannedFiles: uniqueFiles.length,
+    fetchedFiles,
     failedFiles,
     scannedRoots: roots.filter((root) => root.exists).map((root) => root.path),
     indexedAt: Date.now(),
+    elapsedMs: Date.now() - startedAt,
   }
 }
 
@@ -361,7 +388,20 @@ async function collectSourceFiles(
       const cwd = format === 'vscode-json'
         ? await readVsCodeWorkspaceCwd(path.dirname(path.dirname(fullPath)))
         : undefined
-      files.push({ path: fullPath, harness, format, cwd })
+      try {
+        const [fileStat, directoryStat] = await Promise.all([
+          fs.stat(fullPath),
+          fs.stat(directory),
+        ])
+        const revision = [
+          fileStat.mtimeMs,
+          fileStat.size,
+          directoryStat.mtimeMs,
+        ].join(':')
+        files.push({ path: fullPath, harness, format, cwd, revision })
+      } catch {
+        // Skip files that disappear or become unreadable while walking.
+      }
     })
   }
 

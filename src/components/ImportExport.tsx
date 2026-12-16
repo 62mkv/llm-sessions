@@ -1,11 +1,17 @@
 import React from 'react'
-import { Upload, Download, Trash2, RefreshCw } from 'lucide-react'
+import { Upload, Download, Trash2, RefreshCw, CheckCircle2 } from 'lucide-react'
 import { useSessionStore } from '@/store/sessions'
 import { loadLocalSessions, loadSessionsFromFiles, exportSessionsToJSON } from '@/utils/helpers'
 
 export const ImportExport: React.FC = () => {
   const { sessions, setSessions, setError, loading, setLoading } = useSessionStore()
   const fileInputRef = React.useRef<HTMLInputElement>(null)
+  const [refreshHint, setRefreshHint] = React.useState<string | null>(null)
+  const hintTimerRef = React.useRef<number | null>(null)
+
+  React.useEffect(() => () => {
+    if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current)
+  }, [])
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return
@@ -57,6 +63,16 @@ export const ImportExport: React.FC = () => {
       const importedSessions = sessions.filter((session) => !session.metadata?.sourcePath)
       const result = await loadLocalSessions(true)
       setSessions([...result.sessions, ...importedSessions])
+      const fetchedFiles = result.fetchedFiles ?? 0
+      const elapsedMs = result.elapsedMs ?? 0
+      setRefreshHint(
+        `${fetchedFiles} ${fetchedFiles === 1 ? 'session' : 'sessions'} fetched in ${elapsedMs} ms`
+      )
+      if (hintTimerRef.current !== null) window.clearTimeout(hintTimerRef.current)
+      hintTimerRef.current = window.setTimeout(() => {
+        setRefreshHint(null)
+        hintTimerRef.current = null
+      }, 5000)
       setError(
         result.failedFiles > 0
           ? `Indexed ${result.sessions.length} sessions; skipped ${result.failedFiles} unreadable files`
@@ -72,6 +88,7 @@ export const ImportExport: React.FC = () => {
   }
 
   return (
+    <>
     <div className="rounded-lg border border-gray-200 bg-white p-4">
       <div className="mb-4">
         <h3 className="font-semibold text-gray-900">Data Management</h3>
@@ -129,5 +146,15 @@ export const ImportExport: React.FC = () => {
         Local profile files are only read; this app never modifies them.
       </p>
     </div>
+    {refreshHint && (
+      <div
+        role="status"
+        className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-lg border border-purple-200 bg-white px-4 py-3 text-sm font-medium text-gray-800 shadow-lg"
+      >
+        <CheckCircle2 className="h-5 w-5 text-purple-600" />
+        {refreshHint}
+      </div>
+    )}
+    </>
   )
 }
