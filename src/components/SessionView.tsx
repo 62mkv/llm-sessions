@@ -122,7 +122,12 @@ const CompactionCard: React.FC<{
   copiedId: string | null
   onCopy: (text: string, id: string) => void
 }> = ({ compaction, messages, copiedId, onCopy }) => (
-  <article className="rounded-xl border border-purple-200 bg-purple-50 p-5 shadow-sm">
+  <article
+    id={`compaction-${compaction.id}`}
+    data-testid="compaction-card"
+    data-compaction-id={compaction.id}
+    className="rounded-xl border border-purple-200 bg-purple-50 p-5 shadow-sm"
+  >
     <header className="mb-4 flex flex-wrap items-center gap-2">
       <span className="font-semibold text-purple-900">Compaction</span>
       <span className="text-xs text-gray-500">{formatDate(compaction.timestamp)}</span>
