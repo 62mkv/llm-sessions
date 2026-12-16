@@ -1,4 +1,10 @@
-export type SessionHarness = 'claude-code' | 'openai-code' | 'github-copilot' | 'pi' | 'other'
+export type SessionHarness =
+  | 'claude-code'
+  | 'claude-desktop'
+  | 'openai-code'
+  | 'github-copilot'
+  | 'pi'
+  | 'other'
 
 export interface ToolCall {
   id: string

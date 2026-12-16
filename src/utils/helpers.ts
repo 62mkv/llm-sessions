@@ -7,6 +7,7 @@ export function generateSessionId(): string {
 export function getHarnessColor(harness: SessionHarness): string {
   const colors: Record<SessionHarness, string> = {
     'claude-code': 'bg-purple-100 text-purple-800',
+    'claude-desktop': 'bg-orange-100 text-orange-800',
     'openai-code': 'bg-green-100 text-green-800',
     'github-copilot': 'bg-gray-100 text-gray-800',
     'pi': 'bg-blue-100 text-blue-800',
@@ -18,6 +19,7 @@ export function getHarnessColor(harness: SessionHarness): string {
 export function getHarnessLabel(harness: SessionHarness): string {
   const labels: Record<SessionHarness, string> = {
     'claude-code': 'Claude Code',
+    'claude-desktop': 'Claude Desktop',
     'openai-code': 'OpenAI Code',
     'github-copilot': 'GitHub Copilot',
     'pi': 'Pi',

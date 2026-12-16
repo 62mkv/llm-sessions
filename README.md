@@ -53,6 +53,7 @@ through `npm run dev` or `npm run preview`.
 Supported default locations include:
 
 - Claude Code: `~/.claude/projects/**/*.jsonl`
+- Claude Desktop: Claude Desktop agent-mode sessions under `%LOCALAPPDATA%\Claude-Data\<profile>\local-agent-mode-sessions\**\.claude\projects\**\*.jsonl`
 - OpenAI Codex: `~/.codex/sessions/**/*.jsonl`
 - Pi: `~/.pi/agent/sessions/**/*.jsonl`
 - GitHub Copilot CLI: `~/.copilot/session-state/**/events.jsonl`

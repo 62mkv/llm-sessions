@@ -1,7 +1,7 @@
 {
   "name": "llm-sessions",
   "version": "0.1.0",
-  "description": "Search, read, summarize, and collect statistics from LLM sessions across multiple harnesses (Claude Code, OpenAI Code, GitHub Copilot, Pi, etc.)",
+  "description": "Search, read, summarize, and collect statistics from LLM sessions across multiple harnesses (Claude Code, Claude Desktop, OpenAI Code, GitHub Copilot, Pi, etc.)",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

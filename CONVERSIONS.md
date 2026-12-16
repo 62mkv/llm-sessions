@@ -13,6 +13,14 @@ Claude stores sessions in:
 **Format**: JSON files with timestamps  
 **Conversion**: Most Claude sessions are already close to our format
 
+### Claude Desktop
+Claude Desktop stores agent-mode conversation transcripts in nested JSONL files under:
+```
+%LOCALAPPDATA%\Claude-Data\<profile>\local-agent-mode-sessions\
+```
+The viewer reads those files with the existing Claude JSONL format parser. This is read-only and
+does not modify Claude Desktop data.
+
 ### GitHub Copilot
 Copilot stores session data in:
 ```

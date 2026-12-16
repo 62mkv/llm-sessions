@@ -6,7 +6,13 @@ import { createReadStream, existsSync, readdirSync } from 'node:fs'
 import type { Dirent } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
-type Harness = 'claude-code' | 'openai-code' | 'github-copilot' | 'pi' | 'other'
+type Harness =
+  | 'claude-code'
+  | 'claude-desktop'
+  | 'openai-code'
+  | 'github-copilot'
+  | 'pi'
+  | 'other'
 type Role = 'user' | 'assistant'
 
 interface IndexedMessage {
@@ -72,7 +78,13 @@ interface IndexedResult {
 interface SourceFile {
   path: string
   harness: Harness
-  format: 'claude-jsonl' | 'pi-jsonl' | 'copilot-jsonl' | 'codex-jsonl' | 'vscode-json'
+  format:
+    | 'claude-jsonl'
+    | 'claude-desktop-json'
+    | 'pi-jsonl'
+    | 'copilot-jsonl'
+    | 'codex-jsonl'
+    | 'vscode-json'
   cwd?: string
   revision: string
 }
@@ -198,7 +210,53 @@ async function discoverRoots(): Promise<DiscoveryRoot[]> {
       format: 'codex-jsonl',
       maxDepth: 5,
     },
+    {
+      path: path.join(appData, 'Claude'),
+      harness: 'claude-desktop',
+      format: 'claude-desktop-json',
+      maxDepth: 5,
+    },
+    {
+      path: path.join(appData, 'Claude Desktop'),
+      harness: 'claude-desktop',
+      format: 'claude-desktop-json',
+      maxDepth: 5,
+    },
+    {
+      path: path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Claude'),
+      harness: 'claude-desktop',
+      format: 'claude-desktop-json',
+      maxDepth: 5,
+    },
+    {
+      path: path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Claude Desktop'),
+      harness: 'claude-desktop',
+      format: 'claude-desktop-json',
+      maxDepth: 5,
+    },
+    {
+      path: path.join(home, 'Library', 'Application Support', 'Claude'),
+      harness: 'claude-desktop',
+      format: 'claude-desktop-json',
+      maxDepth: 5,
+    },
+    {
+      path: path.join(home, 'Library', 'Application Support', 'Claude Desktop'),
+      harness: 'claude-desktop',
+      format: 'claude-desktop-json',
+      maxDepth: 5,
+    },
+    {
+      path: path.join(home, '.config', 'Claude'),
+      harness: 'claude-desktop',
+      format: 'claude-desktop-json',
+      maxDepth: 5,
+    },
   ]
+
+  for (const profileRoot of claudeDesktopAgentRoots()) {
+    candidates.push(profileRoot)
+  }
 
   for (const profilePath of editorUserRoots()) {
     candidates.push(
@@ -239,6 +297,50 @@ function editorUserRoots(): string[] {
   ]
 
   return Array.from(new Set(roots.map((root) => path.resolve(root))))
+}
+
+function claudeDesktopAgentRoots(): Array<Omit<DiscoveryRoot, 'exists'>> {
+  const roots: Array<Omit<DiscoveryRoot, 'exists'>> = []
+  const dataRoots = [
+    path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'Claude-Data'),
+    path.join(appData, 'Claude'),
+  ]
+
+  for (const dataRoot of Array.from(new Set(dataRoots))) {
+    if (!existsSync(dataRoot)) continue
+
+    const directAgentSessions = path.join(dataRoot, 'local-agent-mode-sessions')
+    if (existsSync(directAgentSessions)) {
+      roots.push({
+        path: directAgentSessions,
+        harness: 'claude-desktop',
+        format: 'claude-jsonl',
+        maxDepth: 8,
+      })
+    }
+
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(dataRoot, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      const agentSessions = path.join(dataRoot, entry.name, 'local-agent-mode-sessions')
+      if (existsSync(agentSessions)) {
+        roots.push({
+          path: agentSessions,
+          harness: 'claude-desktop',
+          format: 'claude-jsonl',
+          maxDepth: 8,
+        })
+      }
+    }
+  }
+
+  return roots
 }
 
 async function readVsCodeWorkspaceCwd(workspaceStorageDirectory: string): Promise<string | undefined> {
@@ -411,6 +513,9 @@ async function collectSourceFiles(
 
 function isSourceFile(fullPath: string, directory: string, format: SourceFile['format']): boolean {
   const extension = path.extname(fullPath).toLowerCase()
+  if (format === 'claude-desktop-json') {
+    return extension === '.json'
+  }
   if (format === 'vscode-json') {
     return extension === '.json' && /(^|[/\\])(?:chatSessions|emptyWindowChatSessions)$/i.test(directory)
   }
@@ -421,6 +526,7 @@ function isSourceFile(fullPath: string, directory: string, format: SourceFile['f
 
 export async function parseSourceFile(source: SourceFile): Promise<IndexedSession | null> {
   if (source.format === 'vscode-json') return parseVsCodeChat(source)
+  if (source.format === 'claude-desktop-json') return parseClaudeDesktopJson(source)
   return parseJsonLines(source)
 }
 
@@ -711,6 +817,110 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
   const session = buildSession(source, id, title, cwd, model, messages, created, updated)
   if (session && compactions.length > 0) session.compactions = compactions
   return session
+}
+
+async function parseClaudeDesktopJson(source: SourceFile): Promise<IndexedSession | null> {
+  const data = JSON.parse(await fs.readFile(source.path, 'utf8')) as unknown
+  const conversations = findClaudeDesktopConversations(data)
+  const messages: IndexedMessage[] = []
+  let created = 0
+  let updated = 0
+  let title = ''
+  let model = ''
+
+  for (const [conversationIndex, conversation] of conversations.entries()) {
+    const conversationData = asObject(conversation)
+    const id =
+      stringValue(conversationData.uuid) ||
+      stringValue(conversationData.id) ||
+      `${path.parse(source.path).name}:${conversationIndex}`
+    const messageValues = Array.isArray(conversationData.chat_messages)
+      ? conversationData.chat_messages
+      : Array.isArray(conversationData.messages)
+        ? conversationData.messages
+        : []
+    const conversationCreated =
+      parseTimestamp(conversationData.created_at) || parseTimestamp(conversationData.created)
+    const conversationUpdated =
+      parseTimestamp(conversationData.updated_at) || parseTimestamp(conversationData.updated)
+    created ||= conversationCreated
+    updated = Math.max(updated, conversationUpdated)
+    title ||=
+      stringValue(conversationData.name) ||
+      stringValue(conversationData.title) ||
+      stringValue(conversationData.summary)
+    model ||=
+      stringValue(conversationData.model) ||
+      stringValue(asObject(conversationData.metadata).model)
+
+    for (const [index, messageValue] of messageValues.entries()) {
+      const message = asObject(messageValue)
+      const sender = stringValue(message.sender).toLowerCase()
+      const role: Role | null =
+        sender === 'human' || sender === 'user'
+          ? 'user'
+          : sender === 'assistant' || sender === 'ai'
+            ? 'assistant'
+            : message.role === 'user'
+              ? 'user'
+              : message.role === 'assistant'
+                ? 'assistant'
+                : null
+      if (!role) continue
+
+      const content =
+        stringValue(message.text) ||
+        extractText(message.content) ||
+        extractText(message.parts)
+      if (!content) continue
+
+      const timestamp =
+        parseTimestamp(message.created_at) ||
+        parseTimestamp(message.created) ||
+        parseTimestamp(message.timestamp) ||
+        created ||
+        0
+      created ||= timestamp
+      updated = Math.max(updated, timestamp)
+      messages.push({
+        id:
+          stringValue(message.uuid) ||
+          stringValue(message.id) ||
+          `${id}:message:${index}`,
+        role,
+        content,
+        timestamp,
+      })
+    }
+  }
+
+  if (messages.length === 0) return null
+  const sorted = [...messages].sort((a, b) => a.timestamp - b.timestamp)
+  return buildSession(
+    source,
+    path.parse(source.path).name,
+    title,
+    '',
+    model,
+    sorted,
+    created || sorted[0].timestamp,
+    updated || sorted[sorted.length - 1].timestamp
+  )
+}
+
+function findClaudeDesktopConversations(data: unknown): unknown[] {
+  if (Array.isArray(data)) {
+    return data.some((item) => Array.isArray(asObject(item).chat_messages) || Array.isArray(asObject(item).messages))
+      ? data
+      : []
+  }
+
+  const root = asObject(data)
+  for (const key of ['conversations', 'chats', 'sessions', 'data']) {
+    if (Array.isArray(root[key])) return root[key] as unknown[]
+  }
+  if (Array.isArray(root.chat_messages) || Array.isArray(root.messages)) return [root]
+  return []
 }
 
 async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | null> {
