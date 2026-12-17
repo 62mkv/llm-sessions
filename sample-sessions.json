@@ -94,7 +94,7 @@
   {
     "id": "session-1702700000000-ghi789",
     "title": "Debugging Performance Issues",
-    "harness": "openai-code",
+    "harness": "other",
     "created": 1702700000000,
     "updated": 1702703000000,
     "messages": [

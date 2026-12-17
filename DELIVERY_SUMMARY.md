@@ -32,7 +32,7 @@ A fully functional web application for viewing, searching, and analyzing session
 
 ✅ **Multi-Harness Support**
 - Claude Code
-- OpenAI Code
+- OpenAI Codex CLI
 - GitHub Copilot
 - Pi
 - Other (extensible)
@@ -311,7 +311,7 @@ npm run dev
 | Harness | Support | Color | Example |
 |---------|---------|-------|---------|
 | Claude Code | ✅ Included | Purple | sample-sessions.json |
-| OpenAI Code | ✅ Included | Green | sample-sessions.json |
+| OpenAI Codex CLI | ✅ Supported | Green | `~/.codex/sessions` |
 | GitHub Copilot | ✅ Included | Gray | sample-sessions.json |
 | Pi | ✅ Ready | Blue | Needs data |
 | Other | ✅ Extensible | Yellow | Use converter |

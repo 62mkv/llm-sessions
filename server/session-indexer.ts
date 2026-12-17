@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 type Harness =
   | 'claude-code'
   | 'claude-desktop'
-  | 'openai-code'
+  | 'codex'
   | 'github-copilot'
   | 'pi'
   | 'opencode'
@@ -243,7 +243,7 @@ async function discoverRoots(): Promise<DiscoveryRoot[]> {
     },
     {
       path: path.join(home, '.codex', 'sessions'),
-      harness: 'openai-code',
+      harness: 'codex',
       format: 'codex-jsonl',
       maxDepth: 5,
     },

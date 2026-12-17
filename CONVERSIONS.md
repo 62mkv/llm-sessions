@@ -4,14 +4,14 @@ This document explains how to export sessions from different LLM harnesses and c
 
 ## Supported Harnesses
 
-### Claude Code (VS Code Extension)
-Claude stores sessions in:
+### Claude Code (CLI and VS Code Extension)
+Claude Code stores session transcripts in JSONL files under:
 ```
-~/.config/Code/User/globalStorage/anthropic.claude-vsx/sessions/
+~/.claude/projects/<project>/*.jsonl
 ```
 
-**Format**: JSON files with timestamps  
-**Conversion**: Most Claude sessions are already close to our format
+The CLI and VS Code extension use this shared project store; there is no separate
+VS Code-only session directory to import. The viewer discovers these files directly.
 
 ### Claude Desktop
 Claude Desktop stores agent-mode conversation transcripts in nested JSONL files under:
@@ -30,14 +30,13 @@ Copilot stores session data in:
 **Format**: Log files with JSON
 **Conversion**: Requires parsing from logs
 
-### OpenAI Code (CodePilot, etc.)
-Stored in:
+### OpenAI Codex CLI
+Session JSONL files are stored in:
 ```
-~/.config/OpenAI/sessions/
+~/.codex/sessions/
 ```
 
-**Format**: JSON with API response format
-**Conversion**: Needs field mapping
+The viewer reads these files directly.
 
 ### Pi
 Pi sessions are typically accessed via web interface.
@@ -209,7 +208,7 @@ Output (after conversion):
 {
   "id": "chatcmpl-123",
   "title": "Explain TypeScript",
-  "harness": "openai-code",
+  "harness": "other",
   "created": [current timestamp],
   "updated": [current timestamp],
   "messages": [

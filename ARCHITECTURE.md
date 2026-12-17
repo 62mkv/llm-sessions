@@ -156,7 +156,7 @@ ErrorBanner        |   -    |   -    |    ✓    |  -   |   -
 ```typescript
 interface SearchQuery {
   text?: string              // Full-text search
-  harness?: SessionHarness   // Filter by: claude-code, openai-code, github-copilot, pi, other
+  harness?: SessionHarness   // Filter by: claude-code, claude-desktop, codex, github-copilot, pi, opencode, other
   tags?: string[]            // Filter by: ["tag1", "tag2"]
   dateFrom?: number          // Filter: created after timestamp
   dateTo?: number            // Filter: created before timestamp
@@ -171,7 +171,7 @@ interface SearchQuery {
 Session
 ├── id: string (unique identifier)
 ├── title: string (display name)
-├── harness: SessionHarness (claude-code | openai-code | github-copilot | pi | other)
+├── harness: SessionHarness (claude-code | claude-desktop | codex | github-copilot | pi | opencode | other)
 ├── created: number (timestamp)
 ├── updated: number (timestamp)
 ├── messages: Message[]

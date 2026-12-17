@@ -1,7 +1,7 @@
 export type SessionHarness =
   | 'claude-code'
   | 'claude-desktop'
-  | 'openai-code'
+  | 'codex'
   | 'github-copilot'
   | 'pi'
   | 'opencode'

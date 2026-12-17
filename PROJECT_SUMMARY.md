@@ -10,13 +10,13 @@
 
 ### Search & Discovery
 - 🔍 Full-text search across session titles and content
-- 🏷️ Filter by harness type (Claude Code, OpenAI, GitHub Copilot, Pi, etc.)
+- 🏷️ Filter by harness type (Claude Code, OpenAI Codex, GitHub Copilot, Pi, OpenCode, etc.)
 - 🏷️ Tag-based filtering and organization
 - 📅 Date range filtering
 
 ### Multi-Harness Support
-- **Claude Code** - Anthropic's VS Code extension
-- **OpenAI Code** - OpenAI's coding assistant
+- **Claude Code** - CLI and VS Code extension
+- **OpenAI Codex CLI** - OpenAI's coding agent
 - **GitHub Copilot** - GitHub's AI pair programmer
 - **Pi** - Inflection's conversational AI
 - **Other** - Extensible for future harnesses
@@ -182,7 +182,7 @@ c656a0f Add comprehensive documentation and guides
 | Harness | Support | Icon | Color |
 |---------|---------|------|-------|
 | Claude Code | ✅ | 🟣 | Purple |
-| OpenAI Code | ✅ | 🟢 | Green |
+| OpenAI Codex CLI | ✅ | 🟢 | Green |
 | GitHub Copilot | ✅ | ⚫ | Gray |
 | Pi | ✅ | 🔵 | Blue |
 | Other | ✅ | 🟡 | Yellow |

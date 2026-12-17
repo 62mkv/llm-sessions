@@ -4,7 +4,7 @@
 
 **LLM Sessions Viewer** is a web application for searching, reading, summarizing, and collecting statistics from LLM sessions across multiple harnesses:
 - Claude Code
-- OpenAI Code
+- OpenAI Codex CLI
 - GitHub Copilot
 - Pi
 - And more!
@@ -26,7 +26,7 @@
 - Filter by tags and date range
 
 ### 2. **Multi-Harness Support**
-- Display sessions from Claude Code, OpenAI Code, GitHub Copilot, Pi, etc.
+- Display sessions from Claude Code, OpenAI Codex CLI, GitHub Copilot, Pi, OpenCode, and other harnesses.
 - Color-coded badges for each harness type
 - Track model and temperature settings
 
@@ -110,10 +110,12 @@ Sessions should be JSON files with this structure:
 ```
 
 ### Supported Harnesses
-- `claude-code` - Claude Code extension
-- `openai-code` - OpenAI Code extension  
+- `claude-code` - Claude Code CLI and VS Code extension
+- `claude-desktop` - Claude Desktop agent-mode sessions
+- `codex` - OpenAI Codex CLI
 - `github-copilot` - GitHub Copilot
 - `pi` - Pi AI
+- `opencode` - OpenCode
 - `other` - Other harnesses
 
 ## 🧪 Testing with Sample Data
@@ -121,7 +123,7 @@ Sessions should be JSON files with this structure:
 A `sample-sessions.json` file is included with 3 example sessions covering:
 1. React Hooks explanation (Claude Code)
 2. TypeScript API types (GitHub Copilot)
-3. Performance debugging (OpenAI Code)
+3. Performance debugging (Other)
 
 **To load samples:**
 1. Click the "Import" button

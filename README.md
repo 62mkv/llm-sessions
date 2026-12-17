@@ -1,11 +1,11 @@
 # LLM Sessions Viewer
 
-A web application for searching, reading, summarizing, and collecting statistics from LLM sessions across multiple harnesses: Claude Code, OpenAI Code, GitHub Copilot, Pi, and more.
+A web application for searching, reading, summarizing, and collecting statistics from LLM sessions across multiple harnesses: Claude Code, OpenAI Codex, GitHub Copilot, Pi, OpenCode, and more.
 
 ## Features
 
 - **Search & Filter**: Full-text search across session titles and content
-- **Multi-Harness Support**: View sessions from Claude Code, OpenAI Code, GitHub Copilot, Pi, and other LLM harnesses
+- **Multi-Harness Support**: View sessions from Claude Code, OpenAI Codex, GitHub Copilot, Pi, OpenCode, and other LLM harnesses
 - **Statistics**: Aggregate statistics on sessions, messages, and tokens
 - **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
 - **Import/Export**: Load sessions from JSON files and export your collection
@@ -52,7 +52,7 @@ through `npm run dev` or `npm run preview`.
 
 Supported default locations include:
 
-- Claude Code: `~/.claude/projects/**/*.jsonl`
+- Claude Code CLI and VS Code extension: `~/.claude/projects/**/*.jsonl` (shared session store)
 - Claude Desktop: Claude Desktop agent-mode sessions under `%LOCALAPPDATA%\Claude-Data\<profile>\local-agent-mode-sessions\**\.claude\projects\**\*.jsonl`
 - OpenAI Codex: `~/.codex/sessions/**/*.jsonl`
 - Pi: `~/.pi/agent/sessions/**/*.jsonl`
@@ -126,10 +126,12 @@ Sessions should be JSON files with the following structure:
 
 ### Supported Harnesses
 
-- `claude-code` - Claude Code extension
-- `openai-code` - OpenAI Code extension
+- `claude-code` - Claude Code CLI and VS Code extension
+- `claude-desktop` - Claude Desktop agent-mode sessions
+- `codex` - OpenAI Codex CLI
 - `github-copilot` - GitHub Copilot
 - `pi` - Pi AI
+- `opencode` - OpenCode
 - `other` - Other harnesses
 
 ## Usage

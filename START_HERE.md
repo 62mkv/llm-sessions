@@ -72,8 +72,8 @@ Then click **Import** and select `sample-sessions.json` to see it in action!
 
 ## 🎯 Supported LLM Harnesses
 
-- 🟣 **Claude Code** - Anthropic's VS Code extension
-- 🟢 **OpenAI Code** - OpenAI's coding assistant
+- 🟣 **Claude Code** - CLI and VS Code extension
+- 🟢 **OpenAI Codex CLI** - OpenAI's coding agent
 - ⚫ **GitHub Copilot** - GitHub's AI pair programmer
 - 🔵 **Pi** - Inflection's conversational AI
 - 🟡 **Other** - Any LLM harness (bring your own format)

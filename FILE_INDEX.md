@@ -178,7 +178,7 @@ Located in: `sample-sessions.json`
 **Example includes:**
 1. Claude Code session - React Hooks explanation
 2. GitHub Copilot session - TypeScript types
-3. OpenAI Code session - Performance debugging
+3. Other session - Performance debugging
 
 Each demonstrates:
 - Multi-turn conversations
@@ -193,9 +193,11 @@ Defined in: `src/types/index.ts`
 ```
 type SessionHarness = 
   | 'claude-code'      (purple badge)
-  | 'openai-code'      (green badge)
+  | 'claude-desktop'   (orange badge)
+  | 'codex'            (green badge)
   | 'github-copilot'   (gray badge)
   | 'pi'               (blue badge)
+  | 'opencode'         (teal badge)
   | 'other'            (yellow badge)
 ```
 
