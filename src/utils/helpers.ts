@@ -11,6 +11,7 @@ export function getHarnessColor(harness: SessionHarness): string {
     'openai-code': 'bg-green-100 text-green-800',
     'github-copilot': 'bg-gray-100 text-gray-800',
     'pi': 'bg-blue-100 text-blue-800',
+    'opencode': 'bg-teal-100 text-teal-800',
     'other': 'bg-yellow-100 text-yellow-800',
   }
   return colors[harness]
@@ -23,6 +24,7 @@ export function getHarnessLabel(harness: SessionHarness): string {
     'openai-code': 'OpenAI Code',
     'github-copilot': 'GitHub Copilot',
     'pi': 'Pi',
+    'opencode': 'OpenCode',
     'other': 'Other',
   }
   return labels[harness]

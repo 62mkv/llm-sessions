@@ -12,6 +12,7 @@ type Harness =
   | 'openai-code'
   | 'github-copilot'
   | 'pi'
+  | 'opencode'
   | 'other'
 type Role = 'user' | 'assistant'
 
@@ -85,15 +86,22 @@ interface SourceFile {
     | 'copilot-jsonl'
     | 'codex-jsonl'
     | 'vscode-json'
+    | 'opencode-json'
+    | 'opencode-db'
   cwd?: string
   revision: string
 }
 
 const home = os.homedir()
 const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming')
+const openCodeData = path.join(
+  process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'),
+  'opencode'
+)
 
 let pendingResult: Promise<IndexedResult> | null = null
 let agentSessionTitleCache: Array<{ title: string; created: number }> | null = null
+const openCodeDbCache = new Map<string, { revision: string; sessions: IndexedSession[] }>()
 let sessionCache = new Map<
   string,
   {
@@ -125,6 +133,7 @@ async function scanLocalSessions(forceRefresh = false): Promise<IndexedResult> {
   const files: SourceFile[] = []
 
   for (const root of roots) {
+    if (root.format === 'opencode-db') continue
     const found = await collectSourceFiles(root.path, root.harness, root.format, root.maxDepth)
     files.push(...found)
   }
@@ -165,11 +174,25 @@ async function scanLocalSessions(forceRefresh = false): Promise<IndexedResult> {
     if (!foundPaths.has(cachedPath)) sessionCache.delete(cachedPath)
   }
 
+  let scannedDatabases = 0
+  for (const root of roots) {
+    if (root.format !== 'opencode-db' || !root.exists) continue
+    scannedDatabases += 1
+    try {
+      const databaseSessions = await readOpenCodeDatabase(root.path)
+      sessions.push(...databaseSessions.sessions)
+      if (databaseSessions.fetched) fetchedFiles += 1
+    } catch {
+      failedFiles += 1
+      openCodeDbCache.delete(root.path)
+    }
+  }
+
   sessions.sort((a, b) => b.updated - a.updated)
 
   return {
     sessions,
-    scannedFiles: uniqueFiles.length,
+    scannedFiles: uniqueFiles.length + scannedDatabases,
     fetchedFiles,
     failedFiles,
     scannedRoots: roots.filter((root) => root.exists).map((root) => root.path),
@@ -205,6 +228,18 @@ async function discoverRoots(): Promise<DiscoveryRoot[]> {
       harness: 'github-copilot',
       format: 'copilot-jsonl',
       maxDepth: 3,
+    },
+    {
+      path: path.join(openCodeData, 'storage', 'session'),
+      harness: 'opencode',
+      format: 'opencode-json',
+      maxDepth: 2,
+    },
+    {
+      path: path.join(openCodeData, 'opencode.db'),
+      harness: 'opencode',
+      format: 'opencode-db',
+      maxDepth: 0,
     },
     {
       path: path.join(home, '.codex', 'sessions'),
@@ -497,11 +532,17 @@ async function collectSourceFiles(
           fs.stat(fullPath),
           fs.stat(directory),
         ])
-        const revision = [
-          fileStat.mtimeMs,
-          fileStat.size,
-          directoryStat.mtimeMs,
-        ].join(':')
+        const revisionParts = [fileStat.mtimeMs, fileStat.size, directoryStat.mtimeMs]
+        if (format === 'opencode-json') {
+          const messageDirectory = path.join(
+            path.dirname(path.dirname(directory)),
+            'message',
+            path.parse(fullPath).name
+          )
+          const messageStat = await fs.stat(messageDirectory).catch(() => null)
+          revisionParts.push(messageStat?.mtimeMs ?? 0)
+        }
+        const revision = revisionParts.join(':')
         files.push({ path: fullPath, harness, format, cwd, revision })
       } catch {
         // Skip files that disappear or become unreadable while walking.
@@ -524,10 +565,13 @@ function isSourceFile(fullPath: string, directory: string, format: SourceFile['f
   }
 
   if (format === 'copilot-jsonl') return path.basename(fullPath) === 'events.jsonl'
+  if (format === 'opencode-json') return extension === '.json'
   return extension === '.jsonl'
 }
 
 export async function parseSourceFile(source: SourceFile): Promise<IndexedSession | null> {
+  if (source.format === 'opencode-json') return parseOpenCodeJson(source)
+  if (source.format === 'opencode-db') return null
   if (source.format === 'vscode-json') return parseVsCodeChat(source)
   if (source.format === 'claude-desktop-json') return parseClaudeDesktopJson(source)
   return parseJsonLines(source)
@@ -1066,6 +1110,175 @@ function extractVsCodeResponse(request: Record<string, unknown>): {
       .join('\n\n'),
     toolCalls,
   }
+}
+
+interface OpenCodeEntry {
+  info: Record<string, unknown>
+  parts: Record<string, unknown>[]
+}
+
+async function readJsonObjects(directory: string): Promise<Record<string, unknown>[]> {
+  let names: string[]
+  try {
+    names = (await fs.readdir(directory)).filter((name) => name.endsWith('.json')).sort()
+  } catch {
+    return []
+  }
+  const objects: Record<string, unknown>[] = []
+  for (const name of names) {
+    try {
+      objects.push(asObject(JSON.parse(await fs.readFile(path.join(directory, name), 'utf8'))))
+    } catch {
+      // Skip partially written files.
+    }
+  }
+  return objects
+}
+
+async function parseOpenCodeJson(source: SourceFile): Promise<IndexedSession | null> {
+  const info = asObject(JSON.parse(await fs.readFile(source.path, 'utf8')))
+  const sessionId = stringValue(info.id)
+  if (!sessionId) return null
+
+  const storage = path.dirname(path.dirname(path.dirname(source.path)))
+  const messageInfos = await readJsonObjects(path.join(storage, 'message', sessionId))
+  const entries: OpenCodeEntry[] = []
+  for (const messageInfo of messageInfos) {
+    const parts = await readJsonObjects(path.join(storage, 'part', stringValue(messageInfo.id)))
+    entries.push({ info: messageInfo, parts })
+  }
+  return buildOpenCodeSession(source, info, entries)
+}
+
+async function readOpenCodeDatabase(
+  databasePath: string
+): Promise<{ sessions: IndexedSession[]; fetched: boolean }> {
+  const stats = await Promise.all(
+    [databasePath, `${databasePath}-wal`].map((file) => fs.stat(file).catch(() => null))
+  )
+  const revision = stats.map((stat) => (stat ? `${stat.mtimeMs}:${stat.size}` : '0')).join('|')
+  const cached = openCodeDbCache.get(databasePath)
+  if (cached?.revision === revision) return { sessions: cached.sessions, fetched: false }
+
+  const database = new DatabaseSync(databasePath, { readOnly: true })
+  const sessions: IndexedSession[] = []
+  try {
+    const sessionRows = database.prepare('SELECT * FROM session').all() as Record<string, unknown>[]
+    const messageRows = database
+      .prepare('SELECT id, session_id, data FROM message ORDER BY time_created, id')
+      .all() as Record<string, unknown>[]
+    const partRows = database
+      .prepare('SELECT message_id, data FROM part ORDER BY time_created, id')
+      .all() as Record<string, unknown>[]
+
+    const partsByMessage = new Map<string, Record<string, unknown>[]>()
+    for (const row of partRows) {
+      const messageId = stringValue(row.message_id)
+      const list = partsByMessage.get(messageId) || []
+      list.push(asObject(parseJsonValue(row.data)))
+      partsByMessage.set(messageId, list)
+    }
+
+    const entriesBySession = new Map<string, OpenCodeEntry[]>()
+    for (const row of messageRows) {
+      const messageId = stringValue(row.id)
+      const sessionId = stringValue(row.session_id)
+      const list = entriesBySession.get(sessionId) || []
+      list.push({
+        info: { ...asObject(parseJsonValue(row.data)), id: messageId },
+        parts: partsByMessage.get(messageId) || [],
+      })
+      entriesBySession.set(sessionId, list)
+    }
+
+    for (const row of sessionRows) {
+      const info = {
+        ...row,
+        time: { created: row.time_created, updated: row.time_updated },
+      }
+      const session = buildOpenCodeSession(
+        { path: databasePath, harness: 'opencode', format: 'opencode-db', revision },
+        info,
+        entriesBySession.get(stringValue(row.id)) || []
+      )
+      if (session) sessions.push(session)
+    }
+  } finally {
+    database.close()
+  }
+
+  openCodeDbCache.set(databasePath, { revision, sessions })
+  return { sessions, fetched: true }
+}
+
+function buildOpenCodeSession(
+  source: SourceFile,
+  info: Record<string, unknown>,
+  entries: OpenCodeEntry[]
+): IndexedSession | null {
+  const messages: IndexedMessage[] = []
+  let model = ''
+
+  for (const entry of entries) {
+    const role = entry.info.role
+    if (role !== 'user' && role !== 'assistant') continue
+
+    const text: string[] = []
+    const reasoning: string[] = []
+    const toolCalls: IndexedToolCall[] = []
+    for (const part of entry.parts) {
+      if (part.type === 'text') {
+        if (part.ignored === true) continue
+        const value = stringValue(part.text).trim()
+        if (value) text.push(value)
+      } else if (part.type === 'reasoning') {
+        const value = stringValue(part.text).trim()
+        if (value) reasoning.push(value)
+      } else if (part.type === 'tool') {
+        const state = asObject(part.state)
+        const call = toToolCall(
+          stringValue(part.callID) || stringValue(part.id),
+          stringValue(part.tool),
+          state.input
+        )
+        if (state.status === 'completed') call.result = stringValue(state.output)
+        else if (state.status === 'error') {
+          call.result = stringValue(state.error)
+          call.isError = true
+        }
+        toolCalls.push(call)
+      }
+    }
+    if (!text.length && !toolCalls.length) continue
+
+    const modelInfo = asObject(entry.info.model)
+    model = stringValue(entry.info.modelID) || stringValue(modelInfo.modelID) || model
+    const tokens = asObject(entry.info.tokens)
+    const input = numberValue(tokens.input)
+    const output = numberValue(tokens.output)
+    messages.push({
+      id: stringValue(entry.info.id),
+      role,
+      content: text.join('\n\n'),
+      timestamp: parseTimestamp(asObject(entry.info.time).created),
+      reasoning: reasoning.length ? reasoning.join('\n') : undefined,
+      toolCalls: toolCalls.length ? toolCalls : undefined,
+      tokens: input !== undefined || output !== undefined ? { input, output } : undefined,
+    })
+  }
+
+  const time = asObject(info.time)
+  const title = stringValue(info.title)
+  return buildSession(
+    source,
+    stringValue(info.id),
+    /^(New session|Child session) - /.test(title) ? '' : title,
+    stringValue(info.directory),
+    model,
+    messages,
+    parseTimestamp(time.created),
+    parseTimestamp(time.updated)
+  )
 }
 
 function buildSession(

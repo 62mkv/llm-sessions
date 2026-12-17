@@ -4,6 +4,7 @@ export type SessionHarness =
   | 'openai-code'
   | 'github-copilot'
   | 'pi'
+  | 'opencode'
   | 'other'
 
 export interface ToolCall {

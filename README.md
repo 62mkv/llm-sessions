@@ -56,6 +56,7 @@ Supported default locations include:
 - Claude Desktop: Claude Desktop agent-mode sessions under `%LOCALAPPDATA%\Claude-Data\<profile>\local-agent-mode-sessions\**\.claude\projects\**\*.jsonl`
 - OpenAI Codex: `~/.codex/sessions/**/*.jsonl`
 - Pi: `~/.pi/agent/sessions/**/*.jsonl`
+- OpenCode: `~/.local/share/opencode` (`opencode.db` and legacy `storage/` JSON; honors `XDG_DATA_HOME`)
 - GitHub Copilot CLI: `~/.copilot/session-state/**/events.jsonl`
 - VS Code, Insiders, VSCodium, Cursor, and Windsurf chat session JSON and JSONL files in their user profiles
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -109,6 +109,41 @@ test('indexes Pi compaction summaries and retained messages on the active branch
         systemMessage: undefined,
       },
     ])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('indexes OpenCode legacy JSON storage', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-test-'))
+  try {
+    const storage = path.join(directory, 'storage')
+    const write = async (relative, data) => {
+      const file = path.join(storage, ...relative)
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, JSON.stringify(data))
+      return file
+    }
+    const sessionFile = await write(['session', 'proj', 'ses_1.json'], {
+      id: 'ses_1', directory: '/work/app', title: 'Fix bug', time: { created: 1000, updated: 3000 },
+    })
+    await write(['message', 'ses_1', 'msg_1.json'], { id: 'msg_1', role: 'user', time: { created: 1000 } })
+    await write(['part', 'msg_1', 'prt_1.json'], { type: 'text', text: 'Hello' })
+    await write(['message', 'ses_1', 'msg_2.json'], {
+      id: 'msg_2', role: 'assistant', modelID: 'gpt', time: { created: 2000 }, tokens: { input: 5, output: 7 },
+    })
+    await write(['part', 'msg_2', 'prt_2.json'], { type: 'text', text: 'Hi' })
+    await write(['part', 'msg_2', 'prt_3.json'], {
+      type: 'tool', callID: 'c1', tool: 'bash', state: { status: 'completed', input: { command: 'ls' }, output: 'a.txt' },
+    })
+    const session = await parseSourceFile({ path: sessionFile, harness: 'opencode', format: 'opencode-json' })
+    assert.ok(session)
+    assert.equal(session.id, 'opencode:ses_1')
+    assert.equal(session.title, 'Fix bug')
+    assert.equal(session.metadata.model, 'gpt')
+    assert.deepEqual(session.messages.map((m) => m.content), ['Hello', 'Hi'])
+    assert.equal(session.messages[1].toolCalls[0].result, 'a.txt')
+    assert.deepEqual(session.messages[1].tokens, { input: 5, output: 7 })
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
