@@ -523,7 +523,7 @@ async function collectSourceFiles(
         return
       }
 
-      if (!entry.isFile() || !isSourceFile(fullPath, directory, format)) return
+      if (!entry.isFile() || !isSourceFile(fullPath, directory, harness, format)) return
       const cwd = format === 'vscode-json'
         ? await readVsCodeWorkspaceCwd(path.dirname(path.dirname(fullPath)))
         : undefined
@@ -554,8 +554,15 @@ async function collectSourceFiles(
   return files
 }
 
-function isSourceFile(fullPath: string, directory: string, format: SourceFile['format']): boolean {
+function isSourceFile(
+  fullPath: string,
+  directory: string,
+  harness: Harness,
+  format: SourceFile['format']
+): boolean {
   const extension = path.extname(fullPath).toLowerCase()
+  if (harness === 'claude-desktop' && format === 'claude-jsonl' &&
+      path.basename(fullPath).toLowerCase() === 'audit.jsonl') return false
   if (format === 'claude-desktop-json') {
     return extension === '.json'
   }

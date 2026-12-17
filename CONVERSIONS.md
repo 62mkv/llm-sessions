@@ -18,8 +18,9 @@ Claude Desktop stores agent-mode conversation transcripts in nested JSONL files 
 ```
 %LOCALAPPDATA%\Claude-Data\<profile>\local-agent-mode-sessions\
 ```
-The viewer reads those files with the existing Claude JSONL format parser. This is read-only and
-does not modify Claude Desktop data.
+The viewer reads conversation transcripts with the existing Claude JSONL format parser and skips
+the accompanying `audit.jsonl` logs to avoid duplicate sessions. This is read-only and does not
+modify Claude Desktop data.
 
 ### GitHub Copilot
 Copilot stores session data in:

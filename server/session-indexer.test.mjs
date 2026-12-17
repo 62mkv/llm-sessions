@@ -8,6 +8,51 @@ import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { parseSourceFile } from './session-indexer.ts'
 
+test('indexes Claude Desktop transcripts without their audit logs', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-test-'))
+  try {
+    const script = `
+      import assert from 'node:assert/strict'
+      import { mkdir, writeFile } from 'node:fs/promises'
+      import path from 'node:path'
+      const { indexLocalSessions } = await import(${JSON.stringify(pathToFileURL(path.resolve('server', 'session-indexer.ts')).href)})
+      const root = path.join(process.env.LOCALAPPDATA, 'Claude-Data', 'profile', 'local-agent-mode-sessions')
+      const write = async (relative, records) => {
+        const file = path.join(root, ...relative)
+        await mkdir(path.dirname(file), { recursive: true })
+        await writeFile(file, records.map(JSON.stringify).join('\\n'))
+      }
+      const message = (id, text) => ({
+        type: 'user', sessionId: id, timestamp: '2026-01-01T00:00:00Z',
+        uuid: id + '-message', message: { role: 'user', content: text },
+      })
+      await write(['local-one', '.claude', 'projects', 'project', 'one.jsonl'], [message('one', 'First')])
+      await write(['local-one', 'audit.jsonl'], [message('one', 'First'), message('extra', 'Audit only')])
+      await write(['local-two', '.claude', 'projects', 'project', 'two.jsonl'], [message('two', 'Second')])
+      await write(['local-two', 'audit.jsonl'], [message('two', 'Second')])
+      await write(['local-three', 'audit.jsonl'], [message('three', 'Audit only')])
+      const result = await indexLocalSessions(true)
+      const sessions = result.sessions.filter(session => session.harness === 'claude-desktop')
+      assert.deepEqual(new Set(sessions.map(session => session.id)), new Set(['claude-desktop:one', 'claude-desktop:two']))
+      assert.equal(sessions.length, 2)
+      assert.ok(sessions.every(session => session.messages.length === 1))
+      assert.equal(result.failedFiles, 0)
+    `
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], {
+      env: {
+        ...process.env,
+        HOME: directory,
+        USERPROFILE: directory,
+        APPDATA: path.join(directory, 'roaming'),
+        LOCALAPPDATA: path.join(directory, 'local'),
+        XDG_DATA_HOME: path.join(directory, 'xdg'),
+      },
+    })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('refresh discovers new VS Code JSONL sessions and applies subsequent edits', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-refresh-test-'))
   try {
