@@ -64,8 +64,8 @@ export interface SessionStats {
   sessionsByHarness: Record<SessionHarness, number>
   totalMessages: number
   avgMessagesPerSession: number
-  oldestSession: number
-  newestSession: number
+  oldestSession: number | null
+  newestSession: number | null
   uniqueTags: string[]
 }
 

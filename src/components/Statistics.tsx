@@ -14,6 +14,11 @@ export const Statistics: React.FC = () => {
     )
   }
 
+  const dateRange =
+    stats.oldestSession === null && stats.newestSession === null
+      ? 'Unavailable'
+      : `${formatSessionDate(stats.oldestSession)} – ${formatSessionDate(stats.newestSession)}`
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4">
@@ -35,7 +40,7 @@ export const Statistics: React.FC = () => {
         <StatCard
           icon={<Calendar className="h-6 w-6 text-blue-600" />}
           label="Date Range"
-          value={`${new Date(stats.oldestSession).toLocaleDateString()}`}
+          value={dateRange}
         />
       </div>
 
@@ -65,6 +70,10 @@ export const Statistics: React.FC = () => {
       )}
     </div>
   )
+}
+
+function formatSessionDate(timestamp: number | null): string {
+  return timestamp === null ? 'Unknown' : new Date(timestamp).toLocaleDateString()
 }
 
 interface StatCardProps {

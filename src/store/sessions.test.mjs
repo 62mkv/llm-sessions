@@ -43,3 +43,38 @@ test('preserves filters when sessions are replaced and searches compaction summa
     await server.close()
   }
 })
+
+test('date statistics exclude missing timestamps', async () => {
+  const server = await createServer({
+    server: { middlewareMode: true },
+    appType: 'custom',
+    logLevel: 'silent',
+  })
+  try {
+    const { useSessionStore } = await server.ssrLoadModule('/src/store/sessions.ts')
+    const session = {
+      id: 'known-date',
+      title: 'Known date',
+      harness: 'pi',
+      created: 100,
+      updated: 200,
+      messages: [],
+    }
+    const missingDateSession = {
+      ...session,
+      id: 'missing-date',
+      created: 0,
+      updated: 0,
+    }
+
+    useSessionStore.getState().setSessions([session, missingDateSession])
+    assert.equal(useSessionStore.getState().stats.oldestSession, 100)
+    assert.equal(useSessionStore.getState().stats.newestSession, 200)
+
+    useSessionStore.getState().setSessions([missingDateSession])
+    assert.equal(useSessionStore.getState().stats.oldestSession, null)
+    assert.equal(useSessionStore.getState().stats.newestSession, null)
+  } finally {
+    await server.close()
+  }
+})

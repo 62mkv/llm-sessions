@@ -146,15 +146,19 @@ function updateStats(sessions: Session[]) {
   const sessionsByHarness: Record<string, number> = {}
   let totalMessages = 0
   const tags = new Set<string>()
-  let oldest = Infinity
-  let newest = 0
+  let oldest: number | null = null
+  let newest: number | null = null
 
   sessions.forEach((s) => {
     sessionsByHarness[s.harness] = (sessionsByHarness[s.harness] || 0) + 1
     totalMessages += s.messages.length
     s.metadata?.tags?.forEach((tag) => tags.add(tag))
-    oldest = Math.min(oldest, s.created)
-    newest = Math.max(newest, s.updated)
+    if (Number.isFinite(s.created) && s.created > 0) {
+      oldest = oldest === null ? s.created : Math.min(oldest, s.created)
+    }
+    if (Number.isFinite(s.updated) && s.updated > 0) {
+      newest = newest === null ? s.updated : Math.max(newest, s.updated)
+    }
   })
 
   useSessionStore.setState({
