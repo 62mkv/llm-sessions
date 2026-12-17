@@ -104,7 +104,9 @@ let sessionCache = new Map<
 >()
 
 export async function indexLocalSessions(forceRefresh = false): Promise<IndexedResult> {
-  if (pendingResult) return pendingResult
+  if (pendingResult) {
+    return forceRefresh ? pendingResult.then(() => indexLocalSessions(true)) : pendingResult
+  }
 
   pendingResult = scanLocalSessions(forceRefresh)
     .then((result) => result)
@@ -517,7 +519,8 @@ function isSourceFile(fullPath: string, directory: string, format: SourceFile['f
     return extension === '.json'
   }
   if (format === 'vscode-json') {
-    return extension === '.json' && /(^|[/\\])(?:chatSessions|emptyWindowChatSessions)$/i.test(directory)
+    return (extension === '.json' || extension === '.jsonl') &&
+      /(^|[/\\])(?:chatSessions|emptyWindowChatSessions)$/i.test(directory)
   }
 
   if (format === 'copilot-jsonl') return path.basename(fullPath) === 'events.jsonl'
@@ -924,7 +927,10 @@ function findClaudeDesktopConversations(data: unknown): unknown[] {
 }
 
 async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | null> {
-  const data = JSON.parse(await fs.readFile(source.path, 'utf8')) as Record<string, unknown>
+  const contents = await fs.readFile(source.path, 'utf8')
+  const data = source.path.toLowerCase().endsWith('.jsonl')
+    ? parseVsCodeChatLog(contents)
+    : JSON.parse(contents) as Record<string, unknown>
   const id = stringValue(data.sessionId) || path.parse(source.path).name
   const requests = Array.isArray(data.requests) ? data.requests : []
   const messages: IndexedMessage[] = []
@@ -975,6 +981,51 @@ async function parseVsCodeChat(source: SourceFile): Promise<IndexedSession | nul
     created,
     updated
   )
+}
+
+function parseVsCodeChatLog(contents: string): Record<string, unknown> {
+  let data: Record<string, unknown> | undefined
+
+  for (const line of contents.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    const operation = asObject(JSON.parse(line))
+    if (operation.kind === 0) {
+      if (!operation.v || typeof operation.v !== 'object' || Array.isArray(operation.v)) {
+        throw new Error('Invalid VS Code chat snapshot')
+      }
+      data = operation.v as Record<string, unknown>
+      continue
+    }
+
+    if (!data || !Array.isArray(operation.k) || operation.k.length === 0) {
+      throw new Error('Invalid VS Code chat operation')
+    }
+    let target: unknown = data
+    for (const key of operation.k.slice(0, -1)) {
+      if ((typeof key !== 'string' && !Number.isInteger(key)) ||
+          key === '__proto__' || key === 'constructor' || key === 'prototype' ||
+          !target || typeof target !== 'object' || !Object.hasOwn(target, key)) {
+        throw new Error('Invalid VS Code chat operation path')
+      }
+      target = (target as Record<string | number, unknown>)[key]
+    }
+    const key = operation.k[operation.k.length - 1]
+    if ((typeof key !== 'string' && !Number.isInteger(key)) ||
+        key === '__proto__' || key === 'constructor' || key === 'prototype' ||
+        !target || typeof target !== 'object') {
+      throw new Error('Invalid VS Code chat operation path')
+    }
+    const container = target as Record<string | number, unknown>
+    if (operation.kind === 1) {
+      container[key] = operation.v
+    } else if (operation.kind === 2 && Array.isArray(container[key]) && Array.isArray(operation.v)) {
+      container[key].push(...operation.v)
+    } else {
+      throw new Error('Invalid VS Code chat operation')
+    }
+  }
+  if (!data) throw new Error('Missing VS Code chat snapshot')
+  return data
 }
 
 function extractVsCodeResponse(request: Record<string, unknown>): {

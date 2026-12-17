@@ -1,9 +1,77 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { promisify } from 'node:util'
+import { pathToFileURL } from 'node:url'
 import { parseSourceFile } from './session-indexer.ts'
+
+test('refresh discovers new VS Code JSONL sessions and applies subsequent edits', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-refresh-test-'))
+  try {
+    const script = `
+      import assert from 'node:assert/strict'
+      import { mkdir, writeFile, appendFile } from 'node:fs/promises'
+      import path from 'node:path'
+      const { indexLocalSessions } = await import(${JSON.stringify(pathToFileURL(path.resolve('server', 'session-indexer.ts')).href)})
+      const chatDir = path.join(process.env.APPDATA, 'Code', 'User', 'workspaceStorage', 'workspace', 'chatSessions')
+      await mkdir(chatDir, { recursive: true })
+      const initialScan = indexLocalSessions()
+      const overlappingRefresh = indexLocalSessions(true)
+      const [initial, refreshed] = await Promise.all([initialScan, overlappingRefresh])
+      assert.equal(initial.sessions.length, 0)
+      assert.notStrictEqual(initial, refreshed)
+      const file = path.join(chatDir, 'new-session.jsonl')
+      const operations = [
+        { kind: 0, v: { sessionId: 'new-session', creationDate: 100, requests: [] } },
+        { kind: 2, k: ['requests'], v: [{ requestId: 'r1', timestamp: 200, message: { text: 'Hello' }, response: [] }] },
+        { kind: 2, k: ['requests', 0, 'response'], v: [{ value: 'First response' }] },
+        { kind: 1, k: ['customTitle'], v: 'New title' },
+      ]
+      await writeFile(file, operations.map(JSON.stringify).join('\\n') + '\\n')
+      const first = await indexLocalSessions(true)
+      assert.equal(first.sessions.length, 1)
+      assert.equal(first.sessions[0].title, 'New title')
+      assert.deepEqual(first.sessions[0].messages.map(message => message.content), ['Hello', 'First response'])
+      await appendFile(file, JSON.stringify({ kind: 2, k: ['requests', 0, 'response'], v: [{ value: 'More' }] }) + '\\n')
+      const second = await indexLocalSessions(true)
+      assert.equal(second.sessions[0].messages[1].content, 'First response\\n\\nMore')
+      await writeFile(path.join(chatDir, 'legacy.json'), JSON.stringify({
+        sessionId: 'legacy',
+        requests: [{ message: { text: 'Legacy message' } }],
+      }))
+      const third = await indexLocalSessions(true)
+      assert.deepEqual(new Set(third.sessions.map(session => session.id)), new Set(['github-copilot:new-session', 'github-copilot:legacy']))
+    `
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], {
+      env: {
+        ...process.env,
+        HOME: directory,
+        USERPROFILE: directory,
+        APPDATA: path.join(directory, 'roaming'),
+        LOCALAPPDATA: path.join(directory, 'local'),
+      },
+    })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('rejects invalid VS Code JSONL operations', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-test-'))
+  const file = path.join(directory, 'session.jsonl')
+  try {
+    await writeFile(file, [
+      JSON.stringify({ kind: 0, v: { requests: [] } }),
+      JSON.stringify({ kind: 2, k: ['missing'], v: [] }),
+    ].join('\n'))
+    await assert.rejects(parseSourceFile({ path: file, harness: 'github-copilot', format: 'vscode-json' }))
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 test('indexes Pi compaction summaries and retained messages on the active branch', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-test-'))

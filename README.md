@@ -57,7 +57,7 @@ Supported default locations include:
 - OpenAI Codex: `~/.codex/sessions/**/*.jsonl`
 - Pi: `~/.pi/agent/sessions/**/*.jsonl`
 - GitHub Copilot CLI: `~/.copilot/session-state/**/events.jsonl`
-- VS Code, Insiders, VSCodium, Cursor, and Windsurf chat session JSON files in their user profiles
+- VS Code, Insiders, VSCodium, Cursor, and Windsurf chat session JSON and JSONL files in their user profiles
 
 Indexing never writes to, deletes, or renames a discovered session file. Use **Refresh local** to
 rescan those locations.
