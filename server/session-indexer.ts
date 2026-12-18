@@ -1294,6 +1294,9 @@ function buildOpenCodeSession(
   )
 }
 
+// Claude sessions started without a folder get a generated /sessions/<name> cwd
+const NO_FOLDER_PROJECT = '--no-folder--'
+
 function buildSession(
   source: SourceFile,
   id: string,
@@ -1306,6 +1309,10 @@ function buildSession(
 ): IndexedSession | null {
   messages.sort((a, b) => a.timestamp - b.timestamp)
   if (messages.length === 0) return null
+
+  if (source.harness.startsWith('claude') && /^\/sessions\/[^/\\]+\/?$/.test(cwd.trim())) {
+    cwd = NO_FOLDER_PROJECT
+  }
 
   const firstUser = messages.find((message) => message.role === 'user')
   const firstMessage = firstUser || messages[0]
