@@ -33,6 +33,22 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
       compaction,
     })),
   ].sort((a, b) => a.timestamp - b.timestamp)
+  const groupedTimeline: (
+    | (typeof timeline)[number]
+    | { kind: 'activity'; messages: Message[] }
+  )[] = []
+  for (const entry of timeline) {
+    if (entry.kind === 'message' && entry.message.role === 'assistant' && !entry.message.content.trim()) {
+      const previous = groupedTimeline[groupedTimeline.length - 1]
+      if (previous?.kind === 'activity') {
+        previous.messages.push(entry.message)
+      } else {
+        groupedTimeline.push({ kind: 'activity', messages: [entry.message] })
+      }
+    } else {
+      groupedTimeline.push(entry)
+    }
+  }
 
   const copy = async (text: string, id: string) => {
     await navigator.clipboard.writeText(text)
@@ -108,7 +124,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
           </h2>
         </div>
         <div className="space-y-6">
-          {timeline.map((entry, index) =>
+          {groupedTimeline.map((entry, index) =>
             entry.kind === 'message' ? (
               <MessageCard
                 key={`message:${entry.message.id}:${index}`}
@@ -116,6 +132,22 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
                 copied={copiedId === entry.message.id}
                 onCopy={copy}
               />
+            ) : entry.kind === 'activity' ? (
+              <details key={`activity:${index}`} className="rounded-lg border border-gray-200 bg-gray-50">
+                <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-gray-600">
+                  Assistant activity ({entry.messages.length})
+                </summary>
+                <div className="space-y-3 border-t border-gray-200 p-4">
+                  {entry.messages.map((message, messageIndex) => (
+                    <MessageCard
+                      key={`${message.id}:${messageIndex}`}
+                      message={message}
+                      copied={copiedId === message.id}
+                      onCopy={copy}
+                    />
+                  ))}
+                </div>
+              </details>
             ) : (
               <CompactionCard
                 key={`compaction:${entry.compaction.id}:${index}`}
@@ -293,11 +325,16 @@ const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) =>
       )}
 
       {message.toolCalls && message.toolCalls.length > 0 && (
-        <div className="mt-5 space-y-3">
-          {message.toolCalls.map((toolCall, index) => (
-            <ToolCallDetails key={`${toolCall.id}:${index}`} toolCall={toolCall} />
-          ))}
-        </div>
+        <details className="mt-5 rounded-lg border border-slate-200 bg-slate-50">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-slate-700">
+            Tool calls ({message.toolCalls.length})
+          </summary>
+          <div className="space-y-3 border-t border-slate-200 p-4">
+            {message.toolCalls.map((toolCall, index) => (
+              <ToolCallDetails key={`${toolCall.id}:${index}`} toolCall={toolCall} />
+            ))}
+          </div>
+        </details>
       )}
 
       {message.tokens && (

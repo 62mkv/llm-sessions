@@ -60,3 +60,38 @@ test('session view reports recorded usage and successful patch statistics', asyn
     await server.close()
   }
 })
+
+test('session view collapses consecutive assistant activity without hiding replies', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { SessionView } = await server.ssrLoadModule('/src/components/SessionView.tsx')
+    const session = {
+      id: 'conversation', title: 'Conversation', harness: 'other', created: 1, updated: 7,
+      messages: [
+        { id: 'u1', role: 'user', content: 'First question', timestamp: 1 },
+        { id: 'a1', role: 'assistant', content: '', timestamp: 2, toolCalls: [{ id: 't1', name: 'search', result: 'found' }] },
+        { id: 'a2', role: 'assistant', content: '  ', timestamp: 3, reasoning: 'Thinking' },
+        { id: 'a3', role: 'assistant', content: 'First reply', timestamp: 4, toolCalls: [{ id: 't2', name: 'read', result: 'done' }] },
+        { id: 'u2', role: 'user', content: 'Second question', timestamp: 5 },
+        { id: 'a4', role: 'assistant', content: '', timestamp: 6, toolCalls: [{ id: 't3', name: 'edit' }] },
+      ],
+      compactions: [{ id: 'c', timestamp: 6.5, summary: 'Compacted' }],
+    }
+    const html = renderToStaticMarkup(React.createElement(SessionView, { session, onBack() {} }))
+    const summaries = [...html.matchAll(/<details([^>]*)><summary[^>]*>([^<]*)<\/summary>/g)]
+    assert.deepEqual(summaries.map((match) => match[2]).filter((text) => text.startsWith('Assistant activity')), [
+      'Assistant activity (2)', 'Assistant activity (1)',
+    ])
+    assert.ok(summaries.filter((match) => /^(Assistant activity|Tool calls)/.test(match[2]))
+      .every((match) => !/\bopen\b/.test(match[1])))
+    assert.match(html, /Tool calls \(1\)/)
+    assert.ok(html.indexOf('First question') < html.indexOf('Assistant activity (2)'))
+    assert.ok(html.indexOf('Thinking') < html.indexOf('First reply'))
+    assert.ok(html.indexOf('First reply') < html.indexOf('Second question'))
+    assert.ok(html.indexOf('Assistant activity (1)') < html.indexOf('Compacted'))
+    assert.match(html, /search/)
+    assert.match(html, /found/)
+  } finally {
+    await server.close()
+  }
+})
