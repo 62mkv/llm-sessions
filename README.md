@@ -10,8 +10,9 @@ A web application for searching, reading, summarizing, and collecting statistics
 - **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
 - **Import/Export**: Load sessions from JSON files and export your collection
 - **Session View**: Open a dedicated conversation page with complete history, reasoning, tool calls,
-  tool inputs/results, timestamps, and statistics. Assistant activity without a text reply is grouped
-  and collapsed by default; tool calls on replies are also expandable. Moves count user messages; token counts are
+  tool inputs/results, timestamps, and statistics. Assistant messages render Markdown; assistant
+  activity without a text reply is grouped and collapsed by default, and tool calls on replies are
+  expandable. Moves count user messages; token counts are
   recorded usage and may be incomplete (reasoning can be included in output; Copilot input excludes
   cached tokens). File counts and
   lines added/removed are partial: file counts cover successful recorded `apply_patch` and `edit`

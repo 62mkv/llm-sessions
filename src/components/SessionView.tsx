@@ -1,4 +1,5 @@
 import React from 'react'
+import ReactMarkdown from 'react-markdown'
 import {
   ArrowLeft,
   Check,
@@ -319,9 +320,15 @@ const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) =>
       )}
 
       {message.content && (
-        <div className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800">
-          {message.content}
-        </div>
+        isUser ? (
+          <div className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800">
+            {message.content}
+          </div>
+        ) : (
+          <div className="markdown-content break-words text-sm leading-6 text-gray-800">
+            <ReactMarkdown>{message.content}</ReactMarkdown>
+          </div>
+        )
       )}
 
       {message.toolCalls && message.toolCalls.length > 0 && (

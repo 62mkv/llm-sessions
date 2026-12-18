@@ -5,3 +5,61 @@
 body {
   @apply antialiased;
 }
+
+.markdown-content > :first-child {
+  @apply mt-0;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3 {
+  @apply mb-3 mt-6 font-semibold leading-tight text-gray-900;
+}
+
+.markdown-content h1 {
+  @apply text-2xl;
+}
+
+.markdown-content h2 {
+  @apply text-xl;
+}
+
+.markdown-content h3 {
+  @apply text-lg;
+}
+
+.markdown-content p {
+  @apply mb-4 last:mb-0;
+}
+
+.markdown-content ul {
+  @apply mb-4 list-disc space-y-1 pl-6 last:mb-0;
+}
+
+.markdown-content ol {
+  @apply mb-4 list-decimal space-y-1 pl-6 last:mb-0;
+}
+
+.markdown-content a {
+  @apply text-purple-700 underline decoration-purple-300 underline-offset-2 hover:text-purple-900;
+}
+
+.markdown-content blockquote {
+  @apply my-4 border-l-4 border-gray-300 pl-4 text-gray-600;
+}
+
+.markdown-content hr {
+  @apply my-6 border-gray-200;
+}
+
+.markdown-content :not(pre) > code {
+  @apply rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[0.9em] text-purple-800;
+}
+
+.markdown-content pre {
+  @apply mb-4 overflow-x-auto rounded-lg bg-gray-900 p-4 text-xs leading-5 text-gray-100 last:mb-0;
+}
+
+.markdown-content pre code {
+  @apply font-mono;
+}
