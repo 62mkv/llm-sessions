@@ -175,7 +175,7 @@ test('indexes OpenCode legacy JSON storage', async () => {
     await write(['message', 'ses_1', 'msg_1.json'], { id: 'msg_1', role: 'user', time: { created: 1000 } })
     await write(['part', 'msg_1', 'prt_1.json'], { type: 'text', text: 'Hello' })
     await write(['message', 'ses_1', 'msg_2.json'], {
-      id: 'msg_2', role: 'assistant', modelID: 'gpt', time: { created: 2000 }, tokens: { input: 5, output: 7 },
+      id: 'msg_2', role: 'assistant', modelID: 'gpt', time: { created: 2000 }, tokens: { input: 5, output: 7, reasoning: 2 },
     })
     await write(['part', 'msg_2', 'prt_2.json'], { type: 'text', text: 'Hi' })
     await write(['part', 'msg_2', 'prt_3.json'], {
@@ -188,7 +188,29 @@ test('indexes OpenCode legacy JSON storage', async () => {
     assert.equal(session.metadata.model, 'gpt')
     assert.deepEqual(session.messages.map((m) => m.content), ['Hello', 'Hi'])
     assert.equal(session.messages[1].toolCalls[0].result, 'a.txt')
-    assert.deepEqual(session.messages[1].tokens, { input: 5, output: 7 })
+    assert.deepEqual(session.messages[1].tokens, { input: 5, output: 7, reasoning: 2 })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('indexes Copilot usage including recorded reasoning tokens without inventing missing counts', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-usage-test-'))
+  const file = path.join(directory, 'events.jsonl')
+  try {
+    const records = [
+      { type: 'session.start', data: { sessionId: 'usage' } },
+      { type: 'assistant.message', data: { messageId: 'a', content: 'hello' } },
+      { type: 'session.usage_record', data: { usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 30, reasoningTokens: 5 } } },
+      { type: 'session.usage_record', data: { usage: { inputTokens: 10, outputTokens: 2, reasoningTokens: 0 } } },
+    ]
+    await writeFile(file, records.map(JSON.stringify).join('\n'))
+    let session = await parseSourceFile({ path: file, harness: 'github-copilot', format: 'copilot-jsonl' })
+    assert.deepEqual(session.messages[0].tokens, { input: 80, output: 22, reasoning: 5 })
+    records.splice(2, 2, { type: 'session.usage_record', data: { usage: { reasoningTokens: 3 } } })
+    await writeFile(file, records.map(JSON.stringify).join('\n'))
+    session = await parseSourceFile({ path: file, harness: 'github-copilot', format: 'copilot-jsonl' })
+    assert.deepEqual(session.messages[0].tokens, { input: undefined, output: undefined, reasoning: 3 })
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

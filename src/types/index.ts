@@ -25,6 +25,7 @@ export interface Message {
   tokens?: {
     input?: number
     output?: number
+    reasoning?: number
   }
 }
 

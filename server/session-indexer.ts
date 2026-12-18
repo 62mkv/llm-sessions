@@ -26,6 +26,7 @@ interface IndexedMessage {
   tokens?: {
     input?: number
     output?: number
+    reasoning?: number
   }
 }
 
@@ -600,8 +601,9 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
   let updated = 0
   let cwd = ''
   let model = ''
-  let copilotInputTokens = 0
-  let copilotOutputTokens = 0
+  let copilotInputTokens: number | undefined
+  let copilotOutputTokens: number | undefined
+  let copilotReasoningTokens: number | undefined
 
   try {
     for await (const line of lines) {
@@ -721,24 +723,24 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           const tokenDetails = Array.isArray(copilotUsage.tokenDetails)
             ? copilotUsage.tokenDetails
             : []
-          const detailedInput = tokenDetails.reduce((total, value) => {
+          const inputDetails = tokenDetails.filter((value) => asObject(value).tokenType === 'input')
+          const detailedInput = inputDetails.reduce((total, value) => {
             const detail = asObject(value)
-            return detail.tokenType === 'input'
-              ? total + numberValue(detail.tokenCount)
-              : total
+            return total + (numberValue(detail.tokenCount) ?? 0)
           }, 0)
-          const cacheRead = numberValue(usage.cacheReadTokens)
-          const cacheWrite = numberValue(usage.cacheWriteTokens)
-          const fallbackInput =
-            (numberValue(usage.inputTokens) || numberValue(usage.input_tokens)) -
-            cacheRead -
-            cacheWrite
-          const input = detailedInput > 0 ? detailedInput : Math.max(0, fallbackInput)
-          const output =
-            numberValue(usage.outputTokens) ||
-            numberValue(usage.output_tokens)
-          copilotInputTokens += input
-          copilotOutputTokens += output
+          const rawInput = numberValue(usage.inputTokens) ?? numberValue(usage.input_tokens)
+          const input = inputDetails.length > 0
+            ? detailedInput
+            : rawInput === undefined
+              ? undefined
+              : Math.max(0, rawInput - (numberValue(usage.cacheReadTokens) ?? 0) - (numberValue(usage.cacheWriteTokens) ?? 0))
+          const output = numberValue(usage.outputTokens) ?? numberValue(usage.output_tokens)
+          if (input !== undefined) copilotInputTokens = (copilotInputTokens ?? 0) + input
+          if (output !== undefined) copilotOutputTokens = (copilotOutputTokens ?? 0) + output
+          const reasoning = numberValue(usage.reasoningTokens)
+          if (reasoning !== undefined) {
+            copilotReasoningTokens = (copilotReasoningTokens ?? 0) + reasoning
+          }
           model ||= stringValue(usage.model)
         }
         if (!title) {
@@ -858,12 +860,13 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
     }
   }
 
-  if (source.format === 'copilot-jsonl' && (copilotInputTokens > 0 || copilotOutputTokens > 0)) {
+  if (source.format === 'copilot-jsonl' && (copilotInputTokens !== undefined || copilotOutputTokens !== undefined || copilotReasoningTokens !== undefined)) {
     const assistantMessage = [...messages].reverse().find((message) => message.role === 'assistant')
     if (assistantMessage) {
       assistantMessage.tokens = {
         input: copilotInputTokens,
         output: copilotOutputTokens,
+        reasoning: copilotReasoningTokens,
       }
     }
   }
@@ -1263,6 +1266,7 @@ function buildOpenCodeSession(
     const tokens = asObject(entry.info.tokens)
     const input = numberValue(tokens.input)
     const output = numberValue(tokens.output)
+    const reasoningTokens = numberValue(tokens.reasoning)
     messages.push({
       id: stringValue(entry.info.id),
       role,
@@ -1270,7 +1274,9 @@ function buildOpenCodeSession(
       timestamp: parseTimestamp(asObject(entry.info.time).created),
       reasoning: reasoning.length ? reasoning.join('\n') : undefined,
       toolCalls: toolCalls.length ? toolCalls : undefined,
-      tokens: input !== undefined || output !== undefined ? { input, output } : undefined,
+      tokens: input !== undefined || output !== undefined || reasoningTokens !== undefined
+        ? { input, output, ...(reasoningTokens !== undefined ? { reasoning: reasoningTokens } : {}) }
+        : undefined,
     })
   }
 

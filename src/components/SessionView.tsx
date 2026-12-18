@@ -65,9 +65,17 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
 
         <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Messages" value={stats.messageCount.toLocaleString()} />
+          <Stat label="Moves (user messages)" value={stats.moveCount.toLocaleString()} />
           <Stat label="Last activity" value={stats.lastActivity} />
           <Stat label="Duration" value={formatDuration(stats.duration)} />
-          <Stat label="Tokens" value={stats.tokenStats.total.toLocaleString()} />
+          <Stat label="Input tokens" value={stats.tokenStats.hasInput ? stats.tokenStats.input.toLocaleString() : 'Unavailable'} />
+          <Stat label="Output tokens" value={stats.tokenStats.hasOutput ? stats.tokenStats.output.toLocaleString() : 'Unavailable'} />
+          <Stat label="Reasoning tokens" value={stats.tokenStats.hasReasoning ? stats.tokenStats.reasoning.toLocaleString() : 'Unavailable'} />
+          <Stat label="Files created" value={stats.fileStats ? stats.fileStats.created.toLocaleString() : 'Unavailable'} />
+          <Stat label="Files updated" value={stats.fileStats ? stats.fileStats.updated.toLocaleString() : 'Unavailable'} />
+          <Stat label="Files deleted" value={stats.fileStats ? stats.fileStats.deleted.toLocaleString() : 'Unavailable'} />
+          <Stat label="Lines added" value={stats.fileStats?.added?.toLocaleString() ?? 'Unavailable'} />
+          <Stat label="Lines removed" value={stats.fileStats?.removed?.toLocaleString() ?? 'Unavailable'} />
           {session.metadata?.model && <Stat label="Model" value={session.metadata.model} />}
           {session.metadata?.cwd && (
             <Stat label="Working directory" value={session.metadata.cwd} monospace />
@@ -76,6 +84,14 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
             <Stat label="Source file" value={session.metadata.sourcePath} monospace />
           )}
         </dl>
+
+        <p className="mt-4 text-xs text-gray-500">
+          Token counts are recorded usage and may be incomplete; reasoning tokens may be included in output.
+          Copilot input excludes cached tokens.
+          File counts cover successful recorded apply_patch and edit calls only. Line counts cover
+          apply_patch calls only; lines removed by file deletion are not included. Counts may be incomplete
+          and files are counted once per action.
+        </p>
 
         {session.metadata?.readOnly && (
           <p className="mt-4 flex items-center gap-2 text-xs text-gray-500">
@@ -286,7 +302,8 @@ const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) =>
 
       {message.tokens && (
         <footer className="mt-4 text-xs text-gray-500">
-          Tokens: {message.tokens.input || 0} input · {message.tokens.output || 0} output
+          Tokens: {message.tokens.input?.toLocaleString() ?? 'unavailable'} input · {message.tokens.output?.toLocaleString() ?? 'unavailable'} output
+          {message.tokens.reasoning !== undefined && ` · ${message.tokens.reasoning.toLocaleString()} reasoning`}
         </footer>
       )}
     </article>

@@ -10,7 +10,12 @@ A web application for searching, reading, summarizing, and collecting statistics
 - **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
 - **Import/Export**: Load sessions from JSON files and export your collection
 - **Session View**: Open a dedicated conversation page with complete history, reasoning, tool calls,
-  tool inputs/results, timestamps, and token counts
+  tool inputs/results, timestamps, and statistics. Moves count user messages; token counts are
+  recorded usage and may be incomplete (reasoning can be included in output; Copilot input excludes
+  cached tokens). File counts and
+  lines added/removed are partial: file counts cover successful recorded `apply_patch` and `edit`
+  calls, while line counts cover `apply_patch` only. Files are counted once per action, and lines
+  removed by deleting whole files are excluded.
 - **Compaction history**: Pi compaction events show the recorded summary, retained parsed messages
   and raw entries when their chain is available, and system message when recorded. This reflects
   recorded data, not necessarily the complete prompt sent to the model. Other harnesses are not yet
@@ -100,7 +105,8 @@ Sessions should be JSON files with the following structure:
       "timestamp": 1702500000000,
       "tokens": {
         "input": 10,
-        "output": 50
+        "output": 50,
+        "reasoning": 20
       }
     },
     {

@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createServer } from 'vite'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+test('session view reports recorded usage and successful patch statistics', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { calculateSessionStats } = await server.ssrLoadModule('/src/utils/helpers.ts')
+    const { SessionView } = await server.ssrLoadModule('/src/components/SessionView.tsx')
+    const patch = [
+      '*** Begin Patch',
+      '*** Add File: new.txt',
+      '+first',
+      '+second',
+      '*** Update File: old.txt',
+      '@@',
+      '-old',
+      '+new',
+      '*** Delete File: gone.txt',
+      '*** End Patch',
+    ].join('\n')
+    const session = {
+      id: 'one', title: 'Session', harness: 'other', created: 1, updated: 2,
+      messages: [
+        { id: 'u', role: 'user', content: 'hello', timestamp: 1 },
+        { id: 'a', role: 'assistant', content: '', timestamp: 2, tokens: { input: 100, output: 20, reasoning: 5 }, toolCalls: [
+          { id: 'p', name: 'apply_patch', input: patch, result: 'done' },
+          { id: 'p2', name: 'apply_patch', input: { patch: '*** Begin Patch\n*** Update File: old.txt\n@@\n+extra\n*** End Patch' }, result: 'done' },
+          { id: 'edit', name: 'edit', input: { path: 'other.txt', old_str: 'a', new_str: 'b' }, result: 'done' },
+          { id: 'failed', name: 'apply_patch', input: patch, result: 'failed', isError: true },
+          { id: 'pending', name: 'apply_patch', input: patch },
+        ] },
+      ],
+    }
+    const stats = calculateSessionStats(session)
+    assert.equal(stats.moveCount, 1)
+    assert.equal(stats.tokenStats.total, 120)
+    assert.equal(stats.tokenStats.reasoning, 5)
+    assert.deepEqual(stats.fileStats, { created: 1, updated: 2, deleted: 1, added: 4, removed: 1 })
+    const html = renderToStaticMarkup(React.createElement(SessionView, { session, onBack() {} }))
+    assert.match(html, /Moves \(user messages\)/)
+    assert.match(html, /Reasoning tokens/)
+    assert.match(html, /Lines removed/)
+    assert.match(html, /successful recorded apply_patch and edit/)
+
+    const empty = { ...session, messages: [{ id: 'u', role: 'user', content: 'hi', timestamp: 1 }] }
+    const emptyStats = calculateSessionStats(empty)
+    assert.equal(emptyStats.tokenStats.hasInput, false)
+    assert.equal(emptyStats.fileStats, undefined)
+    const emptyHtml = renderToStaticMarkup(React.createElement(SessionView, { session: empty, onBack() {} }))
+    assert.match(emptyHtml, /Unavailable/)
+
+    const editOnly = { ...session, messages: [session.messages[1]] }
+    editOnly.messages = [{ ...editOnly.messages[0], toolCalls: [session.messages[1].toolCalls[2]] }]
+    assert.deepEqual(calculateSessionStats(editOnly).fileStats,
+      { created: 0, updated: 1, deleted: 0, added: undefined, removed: undefined })
+  } finally {
+    await server.close()
+  }
+})

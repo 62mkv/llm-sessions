@@ -102,20 +102,85 @@ export function calculateSessionStats(session: Session) {
   const tokenStats = {
     input: 0,
     output: 0,
+    reasoning: 0,
     total: 0,
+    hasInput: false,
+    hasOutput: false,
+    hasReasoning: false,
   }
 
   session.messages.forEach((msg) => {
-    if (msg.tokens?.input) tokenStats.input += msg.tokens.input
-    if (msg.tokens?.output) tokenStats.output += msg.tokens.output
+    if (msg.tokens?.input !== undefined) {
+      tokenStats.input += msg.tokens.input
+      tokenStats.hasInput = true
+    }
+    if (msg.tokens?.output !== undefined) {
+      tokenStats.output += msg.tokens.output
+      tokenStats.hasOutput = true
+    }
+    if (msg.tokens?.reasoning !== undefined) {
+      tokenStats.reasoning += msg.tokens.reasoning
+      tokenStats.hasReasoning = true
+    }
   })
 
   tokenStats.total = tokenStats.input + tokenStats.output
 
   return {
     messageCount: session.messages.length,
+    moveCount: session.messages.filter((message) => message.role === 'user').length,
     tokenStats,
+    fileStats: calculatePatchStats(session),
     duration: session.updated - session.created,
     lastActivity: formatDate(session.updated),
+  }
+
+  function calculatePatchStats(session: Session) {
+    const files = { created: new Set<string>(), updated: new Set<string>(), deleted: new Set<string>() }
+    let added = 0
+    let removed = 0
+    let hasFileChanges = false
+    let hasPatch = false
+
+    for (const message of session.messages) {
+      for (const call of message.toolCalls || []) {
+        if (call.isError || call.result === undefined) continue
+        if (call.name === 'edit' && call.input && typeof call.input === 'object' &&
+            'path' in call.input && typeof call.input.path === 'string' && call.input.path &&
+            'old_str' in call.input && 'new_str' in call.input) {
+          files.updated.add(call.input.path)
+          hasFileChanges = true
+          continue
+        }
+        if (call.name !== 'apply_patch') continue
+        const input = typeof call.input === 'string'
+          ? call.input
+          : call.input && typeof call.input === 'object' && 'patch' in call.input
+            ? call.input.patch
+            : undefined
+        if (typeof input !== 'string') continue
+        const lines = input.split(/\r?\n/)
+        if (lines[0] !== '*** Begin Patch' || !lines.includes('*** End Patch')) continue
+        let action: keyof typeof files | undefined
+        for (const line of lines) {
+          if (line === '*** End Patch') break
+          const header = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(line)
+          if (header) {
+            action = header[1] === 'Add' ? 'created' : header[1] === 'Update' ? 'updated' : 'deleted'
+            files[action].add(header[2])
+            hasFileChanges = true
+            hasPatch = true
+          } else if (action === 'created' || action === 'updated') {
+            if (line.startsWith('+')) added++
+            else if (action === 'updated' && line.startsWith('-')) removed++
+          }
+        }
+      }
+    }
+
+    return hasFileChanges
+      ? { created: files.created.size, updated: files.updated.size, deleted: files.deleted.size,
+          added: hasPatch ? added : undefined, removed: hasPatch ? removed : undefined }
+      : undefined
   }
 }
