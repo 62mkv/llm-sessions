@@ -32,8 +32,6 @@ export const SearchBar: React.FC = () => {
     search({
       ...query,
       ...changes,
-      sortBy: 'updated',
-      sortOrder: 'desc',
     })
   }
 
@@ -51,7 +49,7 @@ export const SearchBar: React.FC = () => {
           className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
         />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm text-gray-600">
           Project
           <select
@@ -85,6 +83,25 @@ export const SearchBar: React.FC = () => {
                 {getHarnessLabel(value)}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="text-sm text-gray-600">
+          Sort
+          <select
+            value={`${query.sortBy || 'updated'}-${query.sortOrder || 'desc'}`}
+            onChange={(e) => {
+              const [sortBy, sortOrder] = e.target.value.split('-') as [
+                'created' | 'updated',
+                'asc' | 'desc',
+              ]
+              applyFilters({ sortBy, sortOrder })
+            }}
+            className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+          >
+            <option value="updated-desc">Modified: newest first</option>
+            <option value="updated-asc">Modified: oldest first</option>
+            <option value="created-desc">Created: newest first</option>
+            <option value="created-asc">Created: oldest first</option>
           </select>
         </label>
       </div>

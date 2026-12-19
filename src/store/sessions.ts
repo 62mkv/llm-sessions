@@ -23,13 +23,18 @@ interface SessionStore {
   clearFilters: () => void
 }
 
+const DEFAULT_QUERY: SearchQuery = {
+  sortBy: 'updated',
+  sortOrder: 'desc',
+}
+
 export const useSessionStore = create<SessionStore>((set, get) => ({
   sessions: [],
   filteredSessions: [],
   stats: null,
   loading: false,
   error: null,
-  query: {},
+  query: DEFAULT_QUERY,
 
   setSessions: (sessions) => {
     set({ sessions })
@@ -133,7 +138,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   },
 
   clearFilters: () => {
-    get().search({})
+    get().search(DEFAULT_QUERY)
   },
 }))
 
