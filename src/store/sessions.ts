@@ -70,26 +70,60 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     let filtered = [...sessions]
 
     if (query.text?.trim()) {
-      const text = query.text.trim().toLowerCase()
-      filtered = filtered.filter(
-        (s) =>
-          s.title.toLowerCase().includes(text) ||
-          s.compactions?.some((compaction) =>
-            compaction.summary.toLowerCase().includes(text) ||
-            compaction.systemMessage?.toLowerCase().includes(text)
-          ) ||
-          s.messages.some(
-            (message) =>
-              message.content.toLowerCase().includes(text) ||
-              message.reasoning?.toLowerCase().includes(text) ||
+      const rawText = query.text.trim()
+      const prefix = /^(user|assistant|tool):(.*)$/i.exec(rawText)
+      const scope = prefix?.[1].toLowerCase()
+      const text = (prefix ? prefix[2] : rawText).trim().toLowerCase()
+
+      if (text) {
+        filtered = filtered.filter((session) => {
+          if (scope === 'user') {
+            return session.messages.some(
+              (message) => message.role === 'user' && message.content.toLowerCase().includes(text)
+            )
+          }
+
+          if (scope === 'assistant') {
+            return session.messages.some(
+              (message) =>
+                message.role === 'assistant' &&
+                (message.content.toLowerCase().includes(text) ||
+                  message.reasoning?.toLowerCase().includes(text))
+            )
+          }
+
+          if (scope === 'tool') {
+            return session.messages.some((message) =>
               message.toolCalls?.some(
                 (toolCall) =>
                   toolCall.name.toLowerCase().includes(text) ||
                   (JSON.stringify(toolCall.input) || '').toLowerCase().includes(text) ||
                   toolCall.result?.toLowerCase().includes(text)
               )
+            )
+          }
+
+          return (
+            session.title.toLowerCase().includes(text) ||
+            session.compactions?.some(
+              (compaction) =>
+                compaction.summary.toLowerCase().includes(text) ||
+                compaction.systemMessage?.toLowerCase().includes(text)
+            ) ||
+            session.messages.some(
+              (message) =>
+                message.content.toLowerCase().includes(text) ||
+                message.reasoning?.toLowerCase().includes(text) ||
+                message.toolCalls?.some(
+                  (toolCall) =>
+                    toolCall.name.toLowerCase().includes(text) ||
+                    (JSON.stringify(toolCall.input) || '').toLowerCase().includes(text) ||
+                    toolCall.result?.toLowerCase().includes(text)
+                )
+            )
           )
-      )
+        })
+      }
     }
 
     if (query.harness) {

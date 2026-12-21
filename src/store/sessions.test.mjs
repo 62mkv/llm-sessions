@@ -44,6 +44,92 @@ test('preserves filters when sessions are replaced and searches compaction summa
   }
 })
 
+test('search prefixes limit matching to user, assistant, or tool content', async () => {
+  const server = await createServer({
+    server: { middlewareMode: true },
+    appType: 'custom',
+    logLevel: 'silent',
+  })
+  try {
+    const { useSessionStore } = await server.ssrLoadModule('/src/store/sessions.ts')
+    const sessions = [
+      {
+        id: 'one',
+        title: 'Search target',
+        harness: 'pi',
+        created: 1,
+        updated: 2,
+        messages: [
+          { id: 'u', role: 'user', content: 'needle in user', timestamp: 1 },
+          {
+            id: 'a',
+            role: 'assistant',
+            content: 'assistant reply',
+            timestamp: 2,
+            toolCalls: [{ id: 't', name: 'ordinary-tool', result: 'completed' }],
+          },
+        ],
+      },
+      {
+        id: 'two',
+        title: 'Assistant session',
+        harness: 'pi',
+        created: 1,
+        updated: 2,
+        messages: [
+          { id: 'a2', role: 'assistant', content: '', reasoning: 'needle in reasoning', timestamp: 1 },
+        ],
+      },
+      {
+        id: 'three',
+        title: 'Tool session',
+        harness: 'pi',
+        created: 1,
+        updated: 2,
+        messages: [
+          {
+            id: 'a3',
+            role: 'assistant',
+            content: 'tool response',
+            timestamp: 1,
+            toolCalls: [{ id: 't3', name: 'needle-tool', input: { value: 'needle input' }, result: 'needle result' }],
+          },
+        ],
+      },
+      {
+        id: 'four',
+        title: 'Another user session',
+        harness: 'pi',
+        created: 1,
+        updated: 2,
+        messages: [{ id: 'u4', role: 'user', content: 'another needle', timestamp: 1 }],
+      },
+    ]
+    useSessionStore.getState().setSessions(sessions)
+
+    for (const [prefix, expected] of [
+      ['user:', ['one', 'four']],
+      ['assistant:', ['two']],
+      ['tool:', ['three']],
+    ]) {
+      useSessionStore.getState().search({ text: `${prefix} needle` })
+      assert.deepEqual(useSessionStore.getState().filteredSessions.map((session) => session.id), expected)
+    }
+
+    useSessionStore.getState().search({ text: 'Search target' })
+    assert.deepEqual(useSessionStore.getState().filteredSessions.map((session) => session.id), ['one'])
+    useSessionStore.getState().search({ text: 'needle' })
+    assert.deepEqual(useSessionStore.getState().filteredSessions.map((session) => session.id), [
+      'one',
+      'two',
+      'three',
+      'four',
+    ])
+  } finally {
+    await server.close()
+  }
+})
+
 test('date statistics exclude missing timestamps', async () => {
   const server = await createServer({
     server: { middlewareMode: true },

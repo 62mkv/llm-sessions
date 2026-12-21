@@ -4,7 +4,7 @@ A web application for searching, reading, summarizing, and collecting statistics
 
 ## Features
 
-- **Search & Filter**: Full-text search across session titles and content
+- **Search & Filter**: Full-text search across session titles and content; use `user:`, `assistant:`, or `tool:` to search only that section
 - **Multi-Harness Support**: View sessions from Claude Code, OpenAI Codex, GitHub Copilot, Pi, OpenCode, and other LLM harnesses
 - **Statistics**: Aggregate statistics on sessions, messages, and tokens
 - **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
