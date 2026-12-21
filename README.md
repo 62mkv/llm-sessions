@@ -10,7 +10,8 @@ A web application for searching, reading, summarizing, and collecting statistics
 - **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
 - **Import/Export**: Load sessions from JSON files and export your collection
 - **Session View**: Open a dedicated conversation page with complete history, reasoning, tool calls,
-  tool inputs/results, timestamps, and statistics. Assistant messages render Markdown; assistant
+  tool inputs/results, timestamps, and statistics. Assistant messages render GitHub Flavored Markdown,
+  including tables; assistant
   activity without a text reply is grouped and collapsed by default, and tool calls on replies are
   expandable. Moves count user messages; token counts are
   recorded usage and may be incomplete (reasoning can be included in output; Copilot input excludes
@@ -59,7 +60,7 @@ through `npm run dev` or `npm run preview`.
 
 Supported default locations include:
 
-- Claude Code CLI and VS Code extension: `~/.claude/projects/**/*.jsonl` (shared session store)
+- Claude Code CLI and VS Code extension: `~/.claude/projects/**/*.jsonl` (shared session store; uses the recorded AI title when available)
 - Claude Desktop: Claude Desktop agent-mode sessions under `%LOCALAPPDATA%\Claude-Data\<profile>\local-agent-mode-sessions\**\.claude\projects\**\*.jsonl`
 - OpenAI Codex: `~/.codex/sessions/**/*.jsonl`
 - Pi: `~/.pi/agent/sessions/**/*.jsonl`

@@ -626,6 +626,9 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
         if (record.isSidechain === true) continue
         cwd ||= stringValue(record.cwd)
         id = stringValue(record.sessionId) || id
+        if (source.harness === 'claude-code' && record.type === 'ai-title') {
+          title = stringValue(record.aiTitle).trim() || title
+        }
 
         const message = asObject(record.message)
         const role = message.role === 'user' || message.role === 'assistant' ? message.role : null

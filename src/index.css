@@ -52,6 +52,19 @@ body {
   @apply my-6 border-gray-200;
 }
 
+.markdown-content table {
+  @apply mb-4 block max-w-full overflow-x-auto border-collapse text-left last:mb-0;
+}
+
+.markdown-content th,
+.markdown-content td {
+  @apply border border-gray-300 px-3 py-2 align-top;
+}
+
+.markdown-content th {
+  @apply bg-gray-50 font-semibold;
+}
+
 .markdown-content :not(pre) > code {
   @apply rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[0.9em] text-purple-800;
 }

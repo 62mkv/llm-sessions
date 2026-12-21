@@ -8,6 +8,35 @@ import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { parseSourceFile } from './session-indexer.ts'
 
+test('uses the latest nonempty Claude Code AI title and falls back to the first user message', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-title-test-'))
+  const file = path.join(directory, 'session.jsonl')
+  try {
+    const message = {
+      type: 'user', sessionId: 'session', timestamp: '2026-01-01T00:00:00Z',
+      uuid: 'message', message: { role: 'user', content: 'First user message' },
+    }
+    const source = { path: file, harness: 'claude-code', format: 'claude-jsonl' }
+    await writeFile(file, [message, { type: 'ai-title', aiTitle: '  ', sessionId: 'session' }].map(JSON.stringify).join('\n'))
+    assert.equal((await parseSourceFile(source)).title, 'First user message')
+
+    const records = [
+      { type: 'ai-title', aiTitle: 'Old title', sessionId: 'session' },
+      message,
+      { type: 'ai-title', aiTitle: 'Hair pigmentation polygenic scores and phenotypic assays', sessionId: 'session' },
+      { type: 'ai-title', aiTitle: 'Ignored sidechain', sessionId: 'session', isSidechain: true },
+      { type: 'ai-title', aiTitle: null, sessionId: 'session' },
+    ]
+    await writeFile(file, records.map(JSON.stringify).join('\n'))
+    const session = await parseSourceFile(source)
+    assert.equal(session.title, 'Hair pigmentation polygenic scores and phenotypic assays')
+    assert.equal(session.id, 'claude-code:session')
+    assert.deepEqual(session.messages.map((item) => item.content), ['First user message'])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('indexes Claude Desktop transcripts without their audit logs', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-test-'))
   try {

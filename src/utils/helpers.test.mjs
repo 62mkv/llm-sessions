@@ -4,6 +4,35 @@ import { createServer } from 'vite'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+test('session view renders assistant GFM tables while leaving user messages as text', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { SessionView } = await server.ssrLoadModule('/src/components/SessionView.tsx')
+    const table = [
+      '| part | byte column | rows | sprite idx |',
+      '|---|---|---|---|',
+      '| head + body | x=168 | y 149–167 | **90** (frame 1), then unregistered frames at bank 0xACF5/0xACD6/0xACAE |',
+      '| left arm | x=160 | ~y 151–162 | **87/88/89** (the 8×7 family) |',
+      '| right arm | x=176 + 184 | ~y 153–162 | **86** + partners |',
+    ].join('\n')
+    const session = {
+      id: 'table', title: 'Table', harness: 'other', created: 1, updated: 2,
+      messages: [
+        { id: 'u', role: 'user', content: table, timestamp: 1 },
+        { id: 'a', role: 'assistant', content: table, timestamp: 2 },
+      ],
+    }
+    const html = renderToStaticMarkup(React.createElement(SessionView, { session, onBack() {} }))
+    assert.equal((html.match(/<table>/g) || []).length, 1)
+    assert.equal((html.match(/<th>/g) || []).length, 4)
+    assert.equal((html.match(/<td>/g) || []).length, 12)
+    assert.match(html, /<strong>90<\/strong>/)
+    assert.match(html, /\| part \| byte column \| rows \| sprite idx \|/)
+  } finally {
+    await server.close()
+  }
+})
+
 test('session view reports recorded usage and successful patch statistics', async () => {
   const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
   try {

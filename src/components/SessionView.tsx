@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import {
   ArrowLeft,
   Check,
@@ -326,7 +327,7 @@ const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) =>
           </div>
         ) : (
           <div className="markdown-content break-words text-sm leading-6 text-gray-800">
-            <ReactMarkdown>{message.content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
           </div>
         )
       )}
