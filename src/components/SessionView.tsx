@@ -27,6 +27,7 @@ interface SessionViewProps {
 export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => {
   const [copiedId, setCopiedId] = React.useState<string | null>(null)
   const stats = calculateSessionStats(session)
+  const collapseClaudeContext = session.harness === 'claude-code' || session.harness === 'claude-desktop'
   const timeline = [
     ...session.messages.map((message) => ({ kind: 'message' as const, timestamp: message.timestamp, message })),
     ...(session.compactions || []).map((compaction) => ({
@@ -131,6 +132,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
               <MessageCard
                 key={`message:${entry.message.id}:${index}`}
                 message={entry.message}
+                collapseClaudeContext={collapseClaudeContext}
                 copied={copiedId === entry.message.id}
                 onCopy={copy}
               />
@@ -144,6 +146,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
                     <MessageCard
                       key={`${message.id}:${messageIndex}`}
                       message={message}
+                      collapseClaudeContext={collapseClaudeContext}
                       copied={copiedId === message.id}
                       onCopy={copy}
                     />
@@ -155,6 +158,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
                 key={`compaction:${entry.compaction.id}:${index}`}
                 compaction={entry.compaction}
                 messages={session.messages}
+                collapseClaudeContext={collapseClaudeContext}
                 copiedId={copiedId}
                 onCopy={copy}
               />
@@ -169,9 +173,10 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
 const CompactionCard: React.FC<{
   compaction: Compaction
   messages: Message[]
+  collapseClaudeContext: boolean
   copiedId: string | null
   onCopy: (text: string, id: string) => void
-}> = ({ compaction, messages, copiedId, onCopy }) => (
+}> = ({ compaction, messages, collapseClaudeContext, copiedId, onCopy }) => (
   <article
     id={`compaction-${compaction.id}`}
     data-testid="compaction-card"
@@ -211,7 +216,7 @@ const CompactionCard: React.FC<{
           {compaction.retainedMessageIds.map((id) => {
             const message = messages.find((item) => item.id === id)
             return message ? (
-              <MessageCard key={id} message={message} copied={copiedId === id} onCopy={onCopy} />
+              <MessageCard key={id} message={message} collapseClaudeContext={collapseClaudeContext} copied={copiedId === id} onCopy={onCopy} />
             ) : null
           })}
         </div>
@@ -263,11 +268,12 @@ const Stat: React.FC<StatProps> = ({ label, value, monospace }) => (
 
 interface MessageCardProps {
   message: Message
+  collapseClaudeContext: boolean
   copied: boolean
   onCopy: (text: string, id: string) => void
 }
 
-const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) => {
+const MessageCard: React.FC<MessageCardProps> = ({ message, collapseClaudeContext, copied, onCopy }) => {
   const isUser = message.role === 'user'
   const copyText = [
     message.content,
@@ -322,9 +328,7 @@ const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) =>
 
       {message.content && (
         isUser ? (
-          <div className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800">
-            {message.content}
-          </div>
+          <UserMessageContent content={message.content} collapseClaudeContext={collapseClaudeContext} />
         ) : (
           <div className="markdown-content break-words text-sm leading-6 text-gray-800">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
@@ -353,6 +357,48 @@ const MessageCard: React.FC<MessageCardProps> = ({ message, copied, onCopy }) =>
       )}
     </article>
   )
+}
+
+const UserMessageContent: React.FC<{ content: string; collapseClaudeContext: boolean }> = ({
+  content,
+  collapseClaudeContext,
+}) => {
+  const blocks = collapseClaudeContext
+    ? [...content.matchAll(/<(system-reminder|browser_instruction|local-command-caveat|command-name|command-message|command-args|local-command-stdout|local-command-stderr|ide_opened_file|task-notification)>([\s\S]*?)<\/\1>/g)]
+    : []
+  let offset = 0
+  const parts: React.ReactNode[] = []
+
+  for (const block of blocks) {
+    const text = content.slice(offset, block.index)
+    if (text.trim()) {
+      parts.push(
+        <div key={`text:${offset}`} className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800">
+          {text}
+        </div>,
+      )
+    }
+    parts.push(
+      <details key={`system:${block.index}`} className="my-2 rounded-lg border border-gray-200 bg-gray-50">
+        <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-gray-500">
+          {block[1] === 'system-reminder' || block[1] === 'browser_instruction' ? 'System prompt' : 'Claude context'} ({block[1]})
+        </summary>
+        <div className="markdown-content break-words border-t border-gray-200 px-3 py-2 text-sm leading-6 text-gray-700">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{block[2]}</ReactMarkdown>
+        </div>
+      </details>,
+    )
+    offset = block.index + block[0].length
+  }
+  const remaining = content.slice(offset)
+  if (remaining.trim() || blocks.length === 0) {
+    parts.push(
+      <div key={`text:${offset}`} className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-800">
+        {remaining}
+      </div>,
+    )
+  }
+  return <>{parts}</>
 }
 
 const ToolCallDetails: React.FC<{ toolCall: ToolCall }> = ({ toolCall }) => (

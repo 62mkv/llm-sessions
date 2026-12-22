@@ -33,6 +33,55 @@ test('session view renders assistant GFM tables while leaving user messages as t
   }
 })
 
+test('Claude user context is collapsed and rendered as Markdown without hiding surrounding text', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { SessionView } = await server.ssrLoadModule('/src/components/SessionView.tsx')
+    const content = 'Before\n<system-reminder>\n# Context\n\n**Important**\n\n| key | value |\n| --- | --- |\n| one | two |\n</system-reminder>\nMiddle\n<system-reminder>Second reminder</system-reminder>\nAfter'
+    const session = {
+      id: 'reminders', title: 'Reminders', harness: 'claude-code', created: 1, updated: 2,
+      messages: [
+        { id: 'u', role: 'user', content, timestamp: 1 },
+        { id: 'incomplete', role: 'user', content: '<system-reminder>unfinished', timestamp: 2 },
+      ],
+    }
+    const render = (value) => renderToStaticMarkup(React.createElement(SessionView, { session: value, onBack() {} }))
+    for (const harness of ['claude-code', 'claude-desktop']) {
+      const html = render({ ...session, harness })
+      assert.equal((html.match(/<summary[^>]*>System prompt \(system-reminder\)<\/summary>/g) || []).length, 2)
+      assert.match(html, /<details class="my-2[^"]*"><summary/)
+      assert.match(html, /Before[\s\S]*<h1>Context<\/h1>[\s\S]*<strong>Important<\/strong>[\s\S]*<table>[\s\S]*Middle[\s\S]*Second reminder[\s\S]*After/)
+      assert.match(html, /&lt;system-reminder&gt;unfinished/)
+    }
+    const otherHtml = render({ ...session, harness: 'other' })
+    assert.doesNotMatch(otherHtml, /System prompt \(system-reminder\)/)
+    assert.match(otherHtml, /&lt;system-reminder&gt;/)
+
+    const assistantHtml = render({
+      ...session,
+      messages: [{ id: 'a', role: 'assistant', content: '<system-reminder>assistant text</system-reminder>', timestamp: 1 }],
+    })
+    assert.doesNotMatch(assistantHtml, /System prompt \(system-reminder\)/)
+
+    const commandHtml = render({
+      ...session,
+      messages: [{
+        id: 'command', role: 'user', timestamp: 1,
+        content: '[Request interrupted by user for tool use]\n<local-command-caveat>Context</local-command-caveat>\n<command-name>/autocompact</command-name>\n<command-message>autocompact</command-message>\n<command-args>auto all</command-args>\n<local-command-stdout>Output</local-command-stdout>\n<browser_instruction># Browser automation</browser_instruction>\n<user-example>Keep visible</user-example>',
+      }],
+    })
+    assert.match(commandHtml, /\[Request interrupted by user for tool use\]/)
+    for (const tag of ['local-command-caveat', 'command-name', 'command-message', 'command-args', 'local-command-stdout']) {
+      assert.match(commandHtml, new RegExp(`<summary[^>]*>Claude context \\(${tag}\\)</summary>`))
+    }
+    assert.match(commandHtml, /System prompt \(browser_instruction\)/)
+    assert.match(commandHtml, /<h1>Browser automation<\/h1>/)
+    assert.match(commandHtml, /&lt;user-example&gt;Keep visible&lt;\/user-example&gt;/)
+  } finally {
+    await server.close()
+  }
+})
+
 test('session view reports recorded usage and successful patch statistics', async () => {
   const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
   try {

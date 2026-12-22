@@ -11,7 +11,9 @@ A web application for searching, reading, summarizing, and collecting statistics
 - **Import/Export**: Load sessions from JSON files and export your collection
 - **Session View**: Open a dedicated conversation page with complete history, reasoning, tool calls,
   tool inputs/results, timestamps, and statistics. Assistant messages render GitHub Flavored Markdown,
-  including tables; assistant
+  including tables. Claude user messages collapse recognized system reminders, browser instructions,
+  local command metadata and other Claude context; expand each block to read it as Markdown. Other
+  user text remains visible. Assistant
   activity without a text reply is grouped and collapsed by default, and tool calls on replies are
   expandable. Moves count user messages; token counts are
   recorded usage and may be incomplete (reasoning can be included in output; Copilot input excludes
