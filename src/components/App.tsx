@@ -6,6 +6,7 @@ import { ImportExport } from './ImportExport'
 import { ErrorBanner } from './ErrorBanner'
 import { SessionView } from './SessionView'
 import { AppVersion } from './AppVersion'
+import { SessionChart } from './SessionChart'
 import { useSessionStore } from '@/store/sessions'
 import { loadLocalSessions } from '@/utils/helpers'
 
@@ -142,13 +143,16 @@ export const App: React.FC = () => {
 
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Left Panel */}
-          <div className="lg:col-span-2">
+          <div className="min-w-0 lg:col-span-2">
             {view === 'list' ? (
-              <SessionList
-                onSelectSession={(session) => {
-                  window.location.hash = `/sessions/${encodeURIComponent(session.id)}`
-                }}
-              />
+              <>
+                <SessionChart />
+                <SessionList
+                  onSelectSession={(session) => {
+                    window.location.hash = `/sessions/${encodeURIComponent(session.id)}`
+                  }}
+                />
+              </>
             ) : (
               <Statistics />
             )}

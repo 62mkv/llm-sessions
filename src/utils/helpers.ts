@@ -99,7 +99,7 @@ export function exportSessionsToJSON(sessions: Session[]): string {
   return JSON.stringify(sessions, null, 2)
 }
 
-export function calculateSessionStats(session: Session) {
+export function calculateTokenStats(session: Session) {
   const tokenStats = {
     input: 0,
     output: 0,
@@ -140,10 +140,14 @@ export function calculateSessionStats(session: Session) {
   tokenStats.total =
     tokenStats.input + tokenStats.output + tokenStats.cacheRead + tokenStats.cacheWrite
 
+  return tokenStats
+}
+
+export function calculateSessionStats(session: Session) {
   return {
     messageCount: session.messages.length,
     moveCount: session.messages.filter((message) => message.role === 'user').length,
-    tokenStats,
+    tokenStats: calculateTokenStats(session),
     fileStats: calculatePatchStats(session),
     duration: session.updated - session.created,
     lastActivity: formatDate(session.updated),
