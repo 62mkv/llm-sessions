@@ -92,7 +92,7 @@ npm run preview
 
 ## Versioning
 
-Bump the `version` in `package.json` in every commit that changes executable code. Documentation-only changes do not require a version bump.
+For every completed task, bump the application version, update [CHANGELOG.md](./CHANGELOG.md), and commit the task, including documentation-only changes. Follow SemVer: patch for fixes and documentation-only changes, minor for backward-compatible features, and major for breaking changes. Keep the root versions in `package.json` and `package-lock.json` synchronized. See [AGENTS.md](./AGENTS.md) for the repository's agent instructions.
 
 ## Session Format
 
