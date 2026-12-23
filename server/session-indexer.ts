@@ -71,6 +71,7 @@ interface IndexedSession {
     tags: string[]
     notes: string
     cwd?: string
+    projectPaths?: string[]
     sourcePath: string
     readOnly: true
   }
@@ -538,12 +539,19 @@ async function collectSourceFiles(
       const cwd = format === 'vscode-json'
         ? await readVsCodeWorkspaceCwd(path.dirname(path.dirname(fullPath)))
         : undefined
+      const desktopMetadataPath = harness === 'claude-desktop' && format === 'claude-jsonl'
+        ? claudeDesktopMetadataPath(fullPath)
+        : undefined
+      const metadataStat = desktopMetadataPath ? await statIfPresent(desktopMetadataPath) : null
       try {
         const [fileStat, directoryStat] = await Promise.all([
           fs.stat(fullPath),
           fs.stat(directory),
         ])
         const revisionParts = [fileStat.mtimeMs, fileStat.size, directoryStat.mtimeMs]
+        if (desktopMetadataPath) {
+          revisionParts.push(metadataStat?.mtimeMs ?? 0, metadataStat?.ctimeMs ?? 0, metadataStat?.size ?? 0)
+        }
         if (format === 'opencode-json') {
           const messageDirectory = path.join(
             path.dirname(path.dirname(directory)),
@@ -563,6 +571,58 @@ async function collectSourceFiles(
 
   await walk(root, 0)
   return files
+}
+
+function claudeDesktopMetadataPath(file: string): string | undefined {
+  const projects = path.dirname(path.dirname(file))
+  const claude = path.dirname(projects)
+  const sessionDirectory = path.dirname(claude)
+  if (path.basename(projects) !== 'projects' || path.basename(claude) !== '.claude' ||
+      !path.basename(sessionDirectory).startsWith('local_')) return undefined
+  return `${sessionDirectory}.json`
+}
+
+async function statIfPresent(file: string) {
+  try {
+    return await fs.stat(file)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null
+    throw error
+  }
+}
+
+async function claudeDesktopProjectPaths(source: SourceFile, cwd: string, id: string): Promise<string[]> {
+  const metadataPath = claudeDesktopMetadataPath(source.path)
+  if (metadataPath) {
+    let contents: string | undefined
+    try {
+      contents = await fs.readFile(metadataPath, 'utf8')
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
+    }
+    if (contents !== undefined) {
+      const parsed: unknown = JSON.parse(contents)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error(`Invalid Claude Desktop metadata in ${metadataPath}`)
+      }
+      const metadata = asObject(parsed)
+      if (metadata.cliSessionId && metadata.cliSessionId !== id) {
+        throw new Error(`Claude Desktop session metadata does not match ${source.path}`)
+      }
+      if (metadata.userSelectedFolders !== undefined) {
+        const folders = metadata.userSelectedFolders
+        if (!Array.isArray(folders) ||
+            !folders.every((folder: unknown): folder is string => typeof folder === 'string' && !!folder.trim())) {
+          throw new Error(`Invalid Claude Desktop selected folders in ${metadataPath}`)
+        }
+        return folders.length > 0 ? folders : ['Claude Desktop']
+      }
+    }
+  }
+
+  const generated = /(?:^|[/\\])local-agent-mode-sessions[/\\][^/\\]+[/\\][^/\\]+[/\\]local_[^/\\]+[/\\]outputs[/\\]?$/i.test(cwd) ||
+    /^\/sessions\/[^/\\]+\/?$/.test(cwd.trim())
+  return cwd && !generated ? [cwd] : ['Claude Desktop']
 }
 
 function isSourceFile(
@@ -894,7 +954,10 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
     }
   }
 
-  const session = buildSession(source, id, title, cwd, model, messages, created, updated)
+  const projectPaths = source.harness === 'claude-desktop'
+    ? await claudeDesktopProjectPaths(source, cwd, id)
+    : undefined
+  const session = buildSession(source, id, title, cwd, model, messages, created, updated, projectPaths)
   if (session && compactions.length > 0) session.compactions = compactions
   return session
 }
@@ -1328,14 +1391,16 @@ function buildSession(
   model: string,
   messages: IndexedMessage[],
   created: number,
-  updated: number
+  updated: number,
+  projectPaths?: string[]
 ): IndexedSession | null {
   messages.sort((a, b) => a.timestamp - b.timestamp)
   if (messages.length === 0) return null
 
-  if (source.harness.startsWith('claude') && /^\/sessions\/[^/\\]+\/?$/.test(cwd.trim())) {
+  if (source.harness === 'claude-code' && /^\/sessions\/[^/\\]+\/?$/.test(cwd.trim())) {
     cwd = NO_FOLDER_PROJECT
   }
+  if (source.harness === 'claude-desktop' && !projectPaths && !cwd) projectPaths = ['Claude Desktop']
 
   const firstUser = messages.find((message) => message.role === 'user')
   const firstMessage = firstUser || messages[0]
@@ -1355,6 +1420,7 @@ function buildSession(
       tags,
       notes: `Indexed read-only from ${source.path}`,
       cwd: cwd || undefined,
+      projectPaths,
       sourcePath: source.path,
       readOnly: true,
     },

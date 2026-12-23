@@ -210,6 +210,68 @@ test('indexes Claude Desktop transcripts without their audit logs', async () => 
   }
 })
 
+test('groups Claude Desktop sessions by selected folders and refreshes changed metadata', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-desktop-project-test-'))
+  try {
+    const script = `
+      import assert from 'node:assert/strict'
+      import { mkdir, writeFile } from 'node:fs/promises'
+      import path from 'node:path'
+      const { indexLocalSessions } = await import(${JSON.stringify(pathToFileURL(path.resolve('server', 'session-indexer.ts')).href)})
+      const root = path.join(process.env.LOCALAPPDATA, 'Claude-Data', 'profile', 'local-agent-mode-sessions', 'org', 'user')
+      const folderA = path.join(process.env.USERPROFILE, 'project-a')
+      const folderB = path.join(process.env.USERPROFILE, 'project-b')
+      const writeSession = async (name, cwd, folders) => {
+        const sessionDir = path.join(root, 'local_' + name)
+        const projectDir = path.join(sessionDir, '.claude', 'projects', 'project')
+        await mkdir(projectDir, { recursive: true })
+        await writeFile(path.join(projectDir, name + '.jsonl'), JSON.stringify({
+          type: 'user', sessionId: name, cwd: cwd || path.join(sessionDir, 'outputs'),
+          message: { role: 'user', content: name },
+        }))
+        if (folders !== undefined) {
+          await writeFile(sessionDir + '.json', JSON.stringify({ cliSessionId: name, userSelectedFolders: folders }))
+        }
+      }
+      await writeSession('multiple', '', [folderA, folderB])
+      await writeSession('empty', '', [])
+      await writeSession('missing', '', undefined)
+      await writeSession('actual', folderA, undefined)
+      await writeSession('unselected', folderA, [])
+      const first = await indexLocalSessions(true)
+      assert.equal(first.failedFiles, 0)
+      const byId = Object.fromEntries(first.sessions.map(session => [session.id, session]))
+      assert.deepEqual(byId['claude-desktop:multiple'].metadata.projectPaths, [folderA, folderB])
+      assert.match(byId['claude-desktop:multiple'].metadata.cwd, /outputs$/)
+      assert.deepEqual(byId['claude-desktop:empty'].metadata.projectPaths, ['Claude Desktop'])
+      assert.deepEqual(byId['claude-desktop:missing'].metadata.projectPaths, ['Claude Desktop'])
+      assert.deepEqual(byId['claude-desktop:actual'].metadata.projectPaths, [folderA])
+      assert.deepEqual(byId['claude-desktop:unselected'].metadata.projectPaths, ['Claude Desktop'])
+      await writeFile(path.join(root, 'local_multiple.json'), JSON.stringify({
+        cliSessionId: 'multiple', userSelectedFolders: [folderB],
+      }))
+      const second = await indexLocalSessions(true)
+      assert.deepEqual(second.sessions.find(session => session.id === 'claude-desktop:multiple').metadata.projectPaths, [folderB])
+      await writeFile(path.join(root, 'local_multiple.json'), JSON.stringify({ cliSessionId: 'wrong', userSelectedFolders: [folderA] }))
+      const invalid = await indexLocalSessions(true)
+      assert.equal(invalid.failedFiles, 1)
+      assert.ok(!invalid.sessions.some(session => session.id === 'claude-desktop:multiple'))
+    `
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], {
+      env: {
+        ...process.env,
+        HOME: directory,
+        USERPROFILE: directory,
+        APPDATA: path.join(directory, 'roaming'),
+        LOCALAPPDATA: path.join(directory, 'local'),
+        XDG_DATA_HOME: path.join(directory, 'xdg'),
+      },
+    })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('refresh discovers new VS Code JSONL sessions and applies subsequent edits', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-refresh-test-'))
   try {

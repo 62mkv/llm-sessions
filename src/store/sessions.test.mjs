@@ -31,6 +31,36 @@ test('groups and filters equivalent Windows project paths without merging case-s
   }
 })
 
+test('filters Desktop sessions by every selected project instead of their internal working directory', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { useSessionStore } = await server.ssrLoadModule('/src/store/sessions.ts')
+    const { getProjectOptions } = await server.ssrLoadModule('/src/utils/project-path.ts')
+    const sessions = [
+      { id: 'multi', title: 'Multi', harness: 'claude-desktop', created: 1, updated: 1, messages: [],
+        metadata: { cwd: 'internal/outputs', projectPaths: ['C:\\Work\\One', 'C:\\Work\\Two'] } },
+      { id: 'none', title: 'No folder', harness: 'claude-desktop', created: 1, updated: 1, messages: [],
+        metadata: { cwd: 'internal/other', projectPaths: ['Claude Desktop'] } },
+      { id: 'ordinary', title: 'Ordinary', harness: 'claude-code', created: 1, updated: 1, messages: [],
+        metadata: { cwd: 'c:/work/one/' } },
+    ]
+    useSessionStore.getState().setSessions(sessions)
+    assert.deepEqual(new Set(getProjectOptions(sessions).map(([key]) => key)),
+      new Set(['c:\\work\\one', 'c:\\work\\two', 'Claude Desktop']))
+    for (const [project, expected] of [
+      ['c:/work/one', ['multi', 'ordinary']],
+      ['C:\\WORK\\TWO', ['multi']],
+      ['Claude Desktop', ['none']],
+      ['internal/outputs', []],
+    ]) {
+      useSessionStore.getState().search({ project })
+      assert.deepEqual(useSessionStore.getState().filteredSessions.map((session) => session.id), expected)
+    }
+  } finally {
+    await server.close()
+  }
+})
+
 test('preserves filters when sessions are replaced and searches compaction summaries', async () => {
   const server = await createServer({
     server: { middlewareMode: true },

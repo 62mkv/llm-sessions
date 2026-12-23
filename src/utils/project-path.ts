@@ -8,13 +8,16 @@ export function normalizeProjectPath(path: string): string {
   return normalized.replace(/\\+$/, '')
 }
 
+export function getSessionProjectPaths(session: Session): string[] {
+  return session.metadata?.projectPaths ?? (session.metadata?.cwd ? [session.metadata.cwd] : [])
+}
+
 export function getProjectOptions(sessions: Session[]): [string, string][] {
   const paths = new Map<string, string>()
   for (const session of sessions) {
-    const cwd = session.metadata?.cwd
-    if (cwd) {
-      const key = normalizeProjectPath(cwd)
-      if (!paths.has(key)) paths.set(key, cwd)
+    for (const project of getSessionProjectPaths(session)) {
+      const key = normalizeProjectPath(project)
+      if (!paths.has(key)) paths.set(key, project)
     }
   }
   return [...paths].sort((a, b) => a[1].localeCompare(b[1]))

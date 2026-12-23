@@ -64,6 +64,7 @@ export interface Session {
     tags?: string[]
     notes?: string
     cwd?: string
+    projectPaths?: string[]
     sourcePath?: string
     readOnly?: boolean
   }

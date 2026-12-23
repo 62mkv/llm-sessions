@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0] - 2026-12-23
+
+- Group Claude Desktop sessions under their selected folders, or Claude Desktop when no folder is selected.
+
 ## [0.4.1] - 2026-12-23
 
 - Exclude Claude subagent transcripts that duplicate parent sessions and leave stale filter results.

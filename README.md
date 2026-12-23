@@ -76,6 +76,8 @@ Supported default locations include:
 - VS Code, Insiders, VSCodium, Cursor, and Windsurf chat session JSON and JSONL files in their user profiles
 
 Claude subagent transcripts are not indexed as separate sessions.
+Claude Desktop sessions appear under every folder selected in their parent session; sessions without
+a selected folder use the **Claude Desktop** project. The recorded working directory remains visible.
 Indexing never writes to, deletes, or renames a discovered session file. Use **Refresh local** to
 rescan those locations.
 Search, project, and harness filters remain active when returning from a session or refreshing the
