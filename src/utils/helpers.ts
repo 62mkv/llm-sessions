@@ -1,4 +1,5 @@
 import type { Session, SessionHarness } from '@/types'
+import { getFileChanges } from './session-tables'
 
 export function generateSessionId(): string {
   return `session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
@@ -157,35 +158,13 @@ export function calculateSessionStats(session: Session) {
 
     for (const message of session.messages) {
       for (const call of message.toolCalls || []) {
-        if (call.isError || call.result === undefined) continue
-        if (call.name === 'edit' && call.input && typeof call.input === 'object' &&
-            'path' in call.input && typeof call.input.path === 'string' && call.input.path &&
-            'old_str' in call.input && 'new_str' in call.input) {
-          files.updated.add(call.input.path)
+        for (const change of getFileChanges(call)) {
+          files[change.action].add(change.path)
           hasFileChanges = true
-          continue
-        }
-        if (call.name !== 'apply_patch') continue
-        const input = typeof call.input === 'string'
-          ? call.input
-          : call.input && typeof call.input === 'object' && 'patch' in call.input
-            ? call.input.patch
-            : undefined
-        if (typeof input !== 'string') continue
-        const lines = input.split(/\r?\n/)
-        if (lines[0] !== '*** Begin Patch' || !lines.includes('*** End Patch')) continue
-        let action: keyof typeof files | undefined
-        for (const line of lines) {
-          if (line === '*** End Patch') break
-          const header = /^\*\*\* (Add|Update|Delete) File: (.+)$/.exec(line)
-          if (header) {
-            action = header[1] === 'Add' ? 'created' : header[1] === 'Update' ? 'updated' : 'deleted'
-            files[action].add(header[2])
-            hasFileChanges = true
+          if (change.added !== undefined && change.removed !== undefined) {
+            added += change.added
+            removed += change.removed
             hasPatch = true
-          } else if (action === 'created' || action === 'updated') {
-            if (line.startsWith('+')) added++
-            else if (action === 'updated' && line.startsWith('-')) removed++
           }
         }
       }

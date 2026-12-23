@@ -38,6 +38,13 @@ interface IndexedToolCall {
   input?: unknown
   result?: string
   isError?: boolean
+  exitCode?: number
+  resultTokens?: number
+  fileChange?: {
+    action?: 'created' | 'updated'
+    added?: number
+    removed?: number
+  }
 }
 
 interface IndexedCompaction {
@@ -637,7 +644,7 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
         const content = extractText(message.content)
         const reasoning = extractReasoning(message.content)
         const toolCalls = role === 'assistant' ? extractToolCalls(message.content) : []
-        attachToolResults(message.content, toolCallsById)
+        attachToolResults(message.content, toolCallsById, record.toolUseResult)
         if (!role || (!content && !reasoning && toolCalls.length === 0)) continue
 
         const messageId = stringValue(message.id) || stringValue(record.uuid) || `${id}:${messages.length}`
@@ -758,12 +765,20 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
             stringValue(data.sessionTitle)
         }
         if (record.type === 'tool.execution_complete') {
+          const call = toolCallsById.get(stringValue(data.toolCallId))
           attachToolResult(
             toolCallsById,
             stringValue(data.toolCallId),
             toolResultText(data.result),
             data.success !== true
           )
+          if (call) {
+            const metrics = asObject(asObject(data.toolTelemetry).metrics)
+            const exitCode = numberValue(asObject(data.shellExecution).exitCode) ?? numberValue(metrics.exit_code)
+            const resultTokens = numberValue(metrics.result_token_count)
+            if (exitCode !== undefined && Number.isInteger(exitCode)) call.exitCode = exitCode
+            if (resultTokens !== undefined && Number.isInteger(resultTokens) && resultTokens >= 0) call.resultTokens = resultTokens
+          }
           continue
         }
         if (record.type !== 'user.message' && record.type !== 'assistant.message') continue
@@ -1430,19 +1445,59 @@ function extractCopilotToolCalls(requests: unknown[]): IndexedToolCall[] {
 
 function attachToolResults(
   value: unknown,
-  toolCallsById: Map<string, IndexedToolCall>
+  toolCallsById: Map<string, IndexedToolCall>,
+  toolUseResult: unknown
 ): void {
   if (!Array.isArray(value)) return
+  const results = value.filter((part) => asObject(part).type === 'tool_result')
   for (const part of value) {
     const item = asObject(part)
     if (item.type !== 'tool_result') continue
+    const call = toolCallsById.get(stringValue(item.tool_use_id))
     attachToolResult(
       toolCallsById,
       stringValue(item.tool_use_id),
       extractText(item.content),
       item.is_error === true
     )
+    if (call && item.is_error === true && (call.name === 'Bash' || call.name === 'PowerShell')) {
+      const match = /^Exit code:?\s+(-?\d+)(?:\r?\n|$)/i.exec(extractText(item.content))
+      if (match && Number.isSafeInteger(Number(match[1]))) call.exitCode = Number(match[1])
+    }
+    if (call && item.is_error !== true && results.length === 1) {
+      call.fileChange = claudeFileChange(call, toolUseResult)
+    }
   }
+}
+
+function claudeFileChange(
+  call: IndexedToolCall,
+  value: unknown
+): IndexedToolCall['fileChange'] {
+  if (call.name !== 'Edit' && call.name !== 'Write') return undefined
+  const result = asObject(value)
+  const action = call.name === 'Edit' || result.type === 'update'
+    ? 'updated'
+    : result.type === 'create' ? 'created' : undefined
+  if (action === 'created') {
+    const content = typeof result.content === 'string'
+      ? result.content
+      : result.userModified === true ? undefined : asObject(call.input).content
+    if (typeof content !== 'string') return { action }
+    return { action, added: content === '' ? 0 : content.split('\n').length - (content.endsWith('\n') ? 1 : 0), removed: 0 }
+  }
+  if (!Array.isArray(result.structuredPatch)) return { action }
+  let added = 0
+  let removed = 0
+  for (const hunk of result.structuredPatch) {
+    const lines = asObject(hunk).lines
+    if (!Array.isArray(lines) || !lines.every((line) => typeof line === 'string')) return { action }
+    for (const line of lines) {
+      if (line.startsWith('+')) added++
+      else if (line.startsWith('-')) removed++
+    }
+  }
+  return { action, added, removed }
 }
 
 function attachToolResult(

@@ -143,6 +143,98 @@ test('session view reports recorded usage and successful patch statistics', asyn
   }
 })
 
+test('session statistics count successful Claude file operations with known changes', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { calculateSessionStats } = await server.ssrLoadModule('/src/utils/helpers.ts')
+    const session = {
+      id: 'claude', title: 'Claude', harness: 'claude-code', created: 1, updated: 2,
+      messages: [{ id: 'a', role: 'assistant', content: '', timestamp: 2, toolCalls: [
+        { name: 'Edit', input: { file_path: 'edited.txt' }, result: 'done', fileChange: { action: 'updated', added: 2, removed: 1 } },
+        { name: 'Write', input: { file_path: 'new.txt' }, result: 'done', fileChange: { action: 'created', added: 2, removed: 0 } },
+        { name: 'Write', input: { file_path: 'edited.txt' }, result: 'done', fileChange: { action: 'updated', added: 1, removed: 1 } },
+        { name: 'Edit', input: { file_path: 'without-patch.txt' }, result: 'done' },
+        { name: 'Write', input: { file_path: 'unknown.txt' }, result: 'done' },
+        { name: 'Edit', input: { file_path: 'failed.txt' }, result: 'failed', isError: true, fileChange: { action: 'updated', added: 1, removed: 0 } },
+        { name: 'Write', input: { file_path: 'pending.txt' }, fileChange: { action: 'created', added: 1, removed: 0 } },
+      ] }],
+    }
+    assert.deepEqual(calculateSessionStats(session).fileStats,
+      { created: 1, updated: 2, deleted: 0, added: 5, removed: 2 })
+    session.messages[0].toolCalls = [{ name: 'Write', input: { file_path: 'unknown.txt' }, result: 'done' }]
+    assert.equal(calculateSessionStats(session).fileStats, undefined)
+    session.messages[0].toolCalls = [{ name: 'Edit', input: { file_path: 'edited.txt' }, result: 'done' }]
+    assert.deepEqual(calculateSessionStats(session).fileStats,
+      { created: 0, updated: 1, deleted: 0, added: undefined, removed: undefined })
+  } finally {
+    await server.close()
+  }
+})
+
+test('session tables derive file activity and recorded tool metrics without guessing', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { getFileRows, getToolRows, getToolStats } = await server.ssrLoadModule('/src/utils/session-tables.ts')
+    const patch = '*** Begin Patch\n*** Update File: src/a.txt\n@@\n-old\n+new\n*** Add File: src/b.txt\n+hello\n*** End Patch'
+    const session = {
+      id: 'tables', title: 'Tables', harness: 'other', created: 1, updated: 2,
+      messages: [{ id: 'a', role: 'assistant', content: '', timestamp: 2, toolCalls: [
+        { id: 'one', name: 'apply_patch', input: patch, result: 'done' },
+        { id: 'two', name: 'edit', input: { path: 'src/a.txt', old_str: 'a', new_str: 'b' }, result: 'done' },
+        { id: 'three', name: 'Read', input: { file_path: 'C:\\work\\other.txt' }, result: 'text' },
+        { id: 'four', name: 'apply_patch', input: '*** Begin Patch\n*** Delete File: failed.txt\n*** End Patch', result: 'failed', isError: true },
+        { id: 'five', name: 'shell', input: { command: 'echo hello', timeout: 10 }, result: 'hello', exitCode: 0, resultTokens: 7 },
+        { id: 'six', name: 'shell', input: { command: 'exit 1' }, result: 'error', isError: true, exitCode: 1 },
+        { id: 'seven', name: 'shell', input: {}, resultTokens: 0 },
+        { id: 'eight', name: 'exec', input: { command: ['git', 'status'] }, result: 'ok' },
+      ] }],
+    }
+    const files = getFileRows(session)
+    assert.deepEqual(files.find((row) => row.path === 'src/a.txt'), {
+      name: 'a.txt', path: 'src/a.txt', calls: 2, created: 0, updated: 2, deleted: 0,
+      added: 1, removed: 1, partialLines: true,
+    })
+    assert.equal(files.find((row) => row.path === 'src/b.txt').added, 1)
+    assert.equal(files.find((row) => row.path === 'C:\\work\\other.txt').name, 'other.txt')
+    assert.equal(files.find((row) => row.path === 'failed.txt').deleted, 0)
+    const tools = getToolRows(session)
+    assert.deepEqual(tools[4], { name: 'shell', command: 'echo hello', arguments: '{\n  "timeout": 10\n}', output: 'hello', result: 'Completed (exit code 0)' })
+    assert.equal(tools[5].result, 'Failed (exit code 1)')
+    assert.equal(tools[6].result, 'Pending')
+    assert.match(tools[7].command, /"git"/)
+    assert.deepEqual(getToolStats(session).find((row) => row.name === 'shell'),
+      { name: 'shell', calls: 3, measuredCalls: 2, resultTokens: 7 })
+    assert.equal(getToolStats(session).find((row) => row.name === 'Read').resultTokens, undefined)
+  } finally {
+    await server.close()
+  }
+})
+
+test('table filtering searches every column and sorting handles numbers and missing values', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { selectTableRows } = await server.ssrLoadModule('/src/utils/session-tables.ts')
+    const rows = [
+      { name: 'zeta', output: 'hello world', count: 10 },
+      { name: 'alpha', output: 'ERROR', count: 2 },
+      { name: 'missing', output: '', count: undefined },
+    ]
+    const columns = [
+      { value: (row) => row.name },
+      { value: (row) => row.output },
+      { value: (row) => row.count?.toString() ?? 'Unavailable', sortValue: (row) => row.count },
+    ]
+    assert.deepEqual(selectTableRows(rows, columns, 'error').map((row) => row.name), ['alpha'])
+    assert.deepEqual(selectTableRows(rows, columns, '10').map((row) => row.name), ['zeta'])
+    assert.deepEqual(selectTableRows(rows, columns, '—').map((row) => row.name), ['missing'])
+    assert.deepEqual(selectTableRows(rows, columns, '', { column: 2, direction: 'ascending' }).map((row) => row.name), ['alpha', 'zeta', 'missing'])
+    assert.deepEqual(selectTableRows(rows, columns, '', { column: 2, direction: 'descending' }).map((row) => row.name), ['zeta', 'alpha', 'missing'])
+    assert.deepEqual(selectTableRows(rows, columns, 'not found'), [])
+  } finally {
+    await server.close()
+  }
+})
+
 test('session view collapses consecutive assistant activity without hiding replies', async () => {
   const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
   try {

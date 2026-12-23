@@ -78,6 +78,52 @@ test('indexes Claude Code cached input tokens without double-counting streamed r
   }
 })
 
+test('indexes Claude file changes from successful tool results', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-file-test-'))
+  const file = path.join(directory, 'session.jsonl')
+  try {
+    const calls = [
+      { type: 'tool_use', id: 'edit', name: 'Edit', input: { file_path: 'edited.txt', old_string: 'old', new_string: 'new' } },
+      { type: 'tool_use', id: 'create', name: 'Write', input: { file_path: 'new.txt', content: 'first\nsecond\n' } },
+      { type: 'tool_use', id: 'update', name: 'Write', input: { file_path: 'existing.txt', content: 'new' } },
+      { type: 'tool_use', id: 'unknown', name: 'Write', input: { file_path: 'unknown.txt', content: '' } },
+      { type: 'tool_use', id: 'failed', name: 'Edit', input: { file_path: 'failed.txt' } },
+      { type: 'tool_use', id: 'modified', name: 'Write', input: { file_path: 'modified.txt', content: 'wrong' } },
+      { type: 'tool_use', id: 'shell', name: 'Bash', input: { command: 'exit 3' } },
+    ]
+    const result = (id, toolUseResult, isError = false) => ({
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'done', is_error: isError }] },
+      toolUseResult,
+    })
+    const records = [
+      { type: 'assistant', sessionId: 'files', message: { id: 'm', role: 'assistant', content: calls } },
+      result('edit', { structuredPatch: [{ lines: [' context', '-old', '+new', '+extra', '\\ No newline at end of file'] }] }),
+      result('create', { type: 'create', content: 'first\nsecond\n', structuredPatch: [] }),
+      result('update', { type: 'update', structuredPatch: [{ lines: ['-old', '+new'] }] }),
+      result('unknown', undefined),
+      result('failed', { structuredPatch: [{ lines: ['+ignored'] }] }, true),
+      result('modified', { type: 'create', userModified: true }),
+      { type: 'user', message: { role: 'user', content: [
+        { type: 'tool_result', tool_use_id: 'shell', content: 'Exit code 3\nerror', is_error: true },
+      ] } },
+    ]
+    await writeFile(file, records.map(JSON.stringify).join('\n'))
+    const session = await parseSourceFile({ path: file, harness: 'claude-code', format: 'claude-jsonl' })
+    const indexed = session.messages[0].toolCalls
+    assert.deepEqual(indexed[0].fileChange, { action: 'updated', added: 2, removed: 1 })
+    assert.deepEqual(indexed[1].fileChange, { action: 'created', added: 2, removed: 0 })
+    assert.deepEqual(indexed[2].fileChange, { action: 'updated', added: 1, removed: 1 })
+    assert.deepEqual(indexed[3].fileChange, { action: undefined })
+    assert.equal(indexed[4].fileChange, undefined)
+    assert.equal(indexed[4].isError, true)
+    assert.deepEqual(indexed[5].fileChange, { action: 'created' })
+    assert.equal(indexed[6].exitCode, 3)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('indexes Claude Desktop transcripts without their audit logs', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-test-'))
   try {
@@ -281,6 +327,38 @@ test('indexes Copilot usage including recorded reasoning tokens without inventin
     await writeFile(file, records.map(JSON.stringify).join('\n'))
     session = await parseSourceFile({ path: file, harness: 'github-copilot', format: 'copilot-jsonl' })
     assert.deepEqual(session.messages[0].tokens, { input: undefined, output: undefined, reasoning: 3 })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('indexes recorded Copilot tool result tokens and shell exit codes', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-tool-metrics-test-'))
+  const file = path.join(directory, 'events.jsonl')
+  try {
+    const records = [
+      { type: 'session.start', data: { sessionId: 'tools' } },
+      { type: 'assistant.message', data: { messageId: 'a', toolRequests: [
+        { toolCallId: 'shell', name: 'powershell', arguments: { command: 'test' } },
+        { toolCallId: 'other', name: 'view', arguments: { path: 'file.txt' } },
+      ] } },
+      { type: 'tool.execution_complete', data: {
+        toolCallId: 'shell', success: false, result: { content: 'error' },
+        shellExecution: { exitCode: 2 }, toolTelemetry: { metrics: { result_token_count: 12 } },
+      } },
+      { type: 'tool.execution_complete', data: {
+        toolCallId: 'other', success: true, result: { content: 'ok' },
+        toolTelemetry: { metrics: { result_token_count: -1 } },
+      } },
+    ]
+    await writeFile(file, records.map(JSON.stringify).join('\n'))
+    const session = await parseSourceFile({ path: file, harness: 'github-copilot', format: 'copilot-jsonl' })
+    const [shell, other] = session.messages[0].toolCalls
+    assert.equal(shell.exitCode, 2)
+    assert.equal(shell.resultTokens, 12)
+    assert.equal(shell.isError, true)
+    assert.equal(other.exitCode, undefined)
+    assert.equal(other.resultTokens, undefined)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

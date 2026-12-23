@@ -13,6 +13,13 @@ export interface ToolCall {
   input?: unknown
   result?: string
   isError?: boolean
+  exitCode?: number
+  resultTokens?: number
+  fileChange?: {
+    action?: 'created' | 'updated'
+    added?: number
+    removed?: number
+  }
 }
 
 export interface Message {

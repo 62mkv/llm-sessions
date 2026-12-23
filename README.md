@@ -17,10 +17,13 @@ A web application for searching, reading, summarizing, and collecting statistics
   activity without a text reply is grouped and collapsed by default, and tool calls on replies are
   expandable. Moves count user messages; token counts are
   recorded usage and may be incomplete (reasoning can be included in output; Copilot input excludes
-  cached tokens). File counts and
-  lines added/removed are partial: file counts cover successful recorded `apply_patch` and `edit`
-  calls, while line counts cover `apply_patch` only. Files are counted once per action, and lines
-  removed by deleting whole files are excluded.
+  cached tokens). Switch between conversation, files, and tool calls views. The files and tool calls
+  tables can be filtered by any displayed column and sorted by each column. File paths come from
+  recorded tool arguments and patches; change counts cover successful recorded `apply_patch`, `edit`,
+  Claude `Edit`, and Claude `Write` calls when their action is known. Line counts are partial and
+  exclude deleted file contents. Files in the summary are counted once per action. Tool statistics
+  show call counts and recorded tool-result tokens when available; these do not represent total
+  model tokens spent on a tool.
 - **Compaction history**: Pi compaction events show the recorded summary, retained parsed messages
   and raw entries when their chain is available, and system message when recorded. This reflects
   recorded data, not necessarily the complete prompt sent to the model. Other harnesses are not yet

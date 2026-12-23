@@ -12,6 +12,7 @@ import {
   User,
 } from 'lucide-react'
 import type { Compaction, Message, Session, ToolCall } from '@/types'
+import { FilesView, ToolCallsView } from './SessionTables'
 import {
   calculateSessionStats,
   formatDate,
@@ -26,6 +27,7 @@ interface SessionViewProps {
 
 export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => {
   const [copiedId, setCopiedId] = React.useState<string | null>(null)
+  const [mode, setMode] = React.useState<'conversation' | 'files' | 'tools'>('conversation')
   const stats = calculateSessionStats(session)
   const collapseClaudeContext = session.harness === 'claude-code' || session.harness === 'claude-desktop'
   const timeline = [
@@ -110,9 +112,10 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
         <p className="mt-4 text-xs text-gray-500">
           Token counts are recorded usage and may be incomplete; reasoning tokens may be included in output.
           Cached input tokens are included in the total when recorded by the harness.
-          File counts cover successful recorded apply_patch and edit calls only. Line counts cover
-          apply_patch calls only; lines removed by file deletion are not included. Counts may be incomplete
-          and files are counted once per action.
+          File counts cover successful recorded apply_patch and edit calls, including Claude Edit and
+          Write calls when their action is known. Line counts cover recorded patches and Claude file
+          changes with sufficient metadata; lines removed by file deletion are not included. Counts may
+          be incomplete and files are counted once per action.
         </p>
 
         {session.metadata?.readOnly && (
@@ -123,7 +126,27 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
         )}
       </section>
 
-      <section>
+      <nav aria-label="Session views" className="mb-5 flex flex-wrap gap-2">
+        {([
+          ['conversation', 'Conversation'],
+          ['files', 'Files'],
+          ['tools', 'Tool calls'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={mode === value}
+            onClick={() => setMode(value)}
+            className={`rounded-md px-4 py-2 text-sm font-medium ${mode === value ? 'bg-purple-700 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {mode === 'files' ? <FilesView key={session.id} session={session} /> : mode === 'tools' ? (
+        <ToolCallsView key={session.id} session={session} />
+      ) : <section>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900">
             Conversation history ({session.messages.length})
@@ -168,7 +191,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
             )
           )}
         </div>
-      </section>
+      </section>}
     </main>
   )
 }
