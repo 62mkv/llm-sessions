@@ -103,10 +103,14 @@ export function calculateSessionStats(session: Session) {
     input: 0,
     output: 0,
     reasoning: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
     total: 0,
     hasInput: false,
     hasOutput: false,
     hasReasoning: false,
+    hasCacheRead: false,
+    hasCacheWrite: false,
   }
 
   session.messages.forEach((msg) => {
@@ -122,9 +126,18 @@ export function calculateSessionStats(session: Session) {
       tokenStats.reasoning += msg.tokens.reasoning
       tokenStats.hasReasoning = true
     }
+    if (msg.tokens?.cacheRead !== undefined) {
+      tokenStats.cacheRead += msg.tokens.cacheRead
+      tokenStats.hasCacheRead = true
+    }
+    if (msg.tokens?.cacheWrite !== undefined) {
+      tokenStats.cacheWrite += msg.tokens.cacheWrite
+      tokenStats.hasCacheWrite = true
+    }
   })
 
-  tokenStats.total = tokenStats.input + tokenStats.output
+  tokenStats.total =
+    tokenStats.input + tokenStats.output + tokenStats.cacheRead + tokenStats.cacheWrite
 
   return {
     messageCount: session.messages.length,

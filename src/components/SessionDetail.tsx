@@ -108,7 +108,12 @@ export const SessionDetail: React.FC<SessionDetailProps> = ({ session, onClose }
                 {formatDate(message.timestamp)}
                 {message.tokens && (
                   <span className="ml-2">
-                    • {message.tokens.input || 0}↓ {message.tokens.output || 0}↑
+                    • {(message.tokens.input ?? 0).toLocaleString()} input ·{' '}
+                    {(message.tokens.output ?? 0).toLocaleString()} output
+                    {message.tokens.cacheWrite !== undefined &&
+                      ` · ${message.tokens.cacheWrite.toLocaleString()} cache write`}
+                    {message.tokens.cacheRead !== undefined &&
+                      ` · ${message.tokens.cacheRead.toLocaleString()} cache read`}
                   </span>
                 )}
               </div>

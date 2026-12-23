@@ -261,7 +261,10 @@ const schema = {
     timestamp: 'number',
     tokens: {
       input: 'number',
-      output: 'number'
+      output: 'number',
+      reasoning: 'number',
+      cacheRead: 'number',
+      cacheWrite: 'number'
     }
   }],
   metadata: {

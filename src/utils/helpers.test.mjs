@@ -103,7 +103,7 @@ test('session view reports recorded usage and successful patch statistics', asyn
       id: 'one', title: 'Session', harness: 'other', created: 1, updated: 2,
       messages: [
         { id: 'u', role: 'user', content: 'hello', timestamp: 1 },
-        { id: 'a', role: 'assistant', content: '', timestamp: 2, tokens: { input: 100, output: 20, reasoning: 5 }, toolCalls: [
+        { id: 'a', role: 'assistant', content: '', timestamp: 2, tokens: { input: 100, output: 20, reasoning: 5, cacheRead: 300, cacheWrite: 80 }, toolCalls: [
           { id: 'p', name: 'apply_patch', input: patch, result: 'done' },
           { id: 'p2', name: 'apply_patch', input: { patch: '*** Begin Patch\n*** Update File: old.txt\n@@\n+extra\n*** End Patch' }, result: 'done' },
           { id: 'edit', name: 'edit', input: { path: 'other.txt', old_str: 'a', new_str: 'b' }, result: 'done' },
@@ -114,11 +114,15 @@ test('session view reports recorded usage and successful patch statistics', asyn
     }
     const stats = calculateSessionStats(session)
     assert.equal(stats.moveCount, 1)
-    assert.equal(stats.tokenStats.total, 120)
+    assert.equal(stats.tokenStats.total, 500)
+    assert.equal(stats.tokenStats.cacheRead, 300)
+    assert.equal(stats.tokenStats.cacheWrite, 80)
     assert.equal(stats.tokenStats.reasoning, 5)
     assert.deepEqual(stats.fileStats, { created: 1, updated: 2, deleted: 1, added: 4, removed: 1 })
     const html = renderToStaticMarkup(React.createElement(SessionView, { session, onBack() {} }))
     assert.match(html, /Moves \(user messages\)/)
+    assert.match(html, /Total tokens/)
+    assert.match(html, /Cache read tokens/)
     assert.match(html, /Reasoning tokens/)
     assert.match(html, /Lines removed/)
     assert.match(html, /successful recorded apply_patch and edit/)

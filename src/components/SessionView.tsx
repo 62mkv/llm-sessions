@@ -87,8 +87,11 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
           <Stat label="Moves (user messages)" value={stats.moveCount.toLocaleString()} />
           <Stat label="Last activity" value={stats.lastActivity} />
           <Stat label="Duration" value={formatDuration(stats.duration)} />
-          <Stat label="Input tokens" value={stats.tokenStats.hasInput ? stats.tokenStats.input.toLocaleString() : 'Unavailable'} />
+          <Stat label="Total tokens" value={stats.tokenStats.total.toLocaleString()} />
+          <Stat label="Uncached input tokens" value={stats.tokenStats.hasInput ? stats.tokenStats.input.toLocaleString() : 'Unavailable'} />
           <Stat label="Output tokens" value={stats.tokenStats.hasOutput ? stats.tokenStats.output.toLocaleString() : 'Unavailable'} />
+          <Stat label="Cache write tokens" value={stats.tokenStats.hasCacheWrite ? stats.tokenStats.cacheWrite.toLocaleString() : 'Unavailable'} />
+          <Stat label="Cache read tokens" value={stats.tokenStats.hasCacheRead ? stats.tokenStats.cacheRead.toLocaleString() : 'Unavailable'} />
           <Stat label="Reasoning tokens" value={stats.tokenStats.hasReasoning ? stats.tokenStats.reasoning.toLocaleString() : 'Unavailable'} />
           <Stat label="Files created" value={stats.fileStats ? stats.fileStats.created.toLocaleString() : 'Unavailable'} />
           <Stat label="Files updated" value={stats.fileStats ? stats.fileStats.updated.toLocaleString() : 'Unavailable'} />
@@ -106,7 +109,7 @@ export const SessionView: React.FC<SessionViewProps> = ({ session, onBack }) => 
 
         <p className="mt-4 text-xs text-gray-500">
           Token counts are recorded usage and may be incomplete; reasoning tokens may be included in output.
-          Copilot input excludes cached tokens.
+          Cached input tokens are included in the total when recorded by the harness.
           File counts cover successful recorded apply_patch and edit calls only. Line counts cover
           apply_patch calls only; lines removed by file deletion are not included. Counts may be incomplete
           and files are counted once per action.
@@ -351,7 +354,9 @@ const MessageCard: React.FC<MessageCardProps> = ({ message, collapseClaudeContex
 
       {message.tokens && (
         <footer className="mt-4 text-xs text-gray-500">
-          Tokens: {message.tokens.input?.toLocaleString() ?? 'unavailable'} input · {message.tokens.output?.toLocaleString() ?? 'unavailable'} output
+          Tokens: {message.tokens.input?.toLocaleString() ?? 'unavailable'} uncached input · {message.tokens.output?.toLocaleString() ?? 'unavailable'} output
+          {message.tokens.cacheWrite !== undefined && ` · ${message.tokens.cacheWrite.toLocaleString()} cache write`}
+          {message.tokens.cacheRead !== undefined && ` · ${message.tokens.cacheRead.toLocaleString()} cache read`}
           {message.tokens.reasoning !== undefined && ` · ${message.tokens.reasoning.toLocaleString()} reasoning`}
         </footer>
       )}

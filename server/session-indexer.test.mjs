@@ -37,6 +37,47 @@ test('uses the latest nonempty Claude Code AI title and falls back to the first 
   }
 })
 
+test('indexes Claude Code cached input tokens without double-counting streamed records', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-usage-test-'))
+  const file = path.join(directory, 'session.jsonl')
+  try {
+    const usage = {
+      input_tokens: 16,
+      output_tokens: 4922,
+      cache_creation_input_tokens: 40629,
+      cache_read_input_tokens: 474558,
+    }
+    const records = [
+      {
+        type: 'assistant',
+        sessionId: 'usage',
+        requestId: 'request',
+        timestamp: '2026-01-01T00:00:00Z',
+        message: { id: 'message', role: 'assistant', model: 'claude', content: [{ type: 'text', text: 'hello' }], usage },
+      },
+      {
+        type: 'assistant',
+        sessionId: 'usage',
+        requestId: 'request',
+        timestamp: '2026-01-01T00:00:01Z',
+        message: { id: 'message', role: 'assistant', model: 'claude', content: [{ type: 'text', text: 'hello' }], usage },
+      },
+    ]
+    await writeFile(file, records.map(JSON.stringify).join('\n'))
+
+    const session = await parseSourceFile({ path: file, harness: 'claude-code', format: 'claude-jsonl' })
+    assert.deepEqual(session.messages[0].tokens, {
+      input: 16,
+      output: 4922,
+      cacheRead: 474558,
+      cacheWrite: 40629,
+    })
+    assert.equal(session.messages.length, 1)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('indexes Claude Desktop transcripts without their audit logs', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-test-'))
   try {

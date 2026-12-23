@@ -27,6 +27,8 @@ interface IndexedMessage {
     input?: number
     output?: number
     reasoning?: number
+    cacheRead?: number
+    cacheWrite?: number
   }
 }
 
@@ -650,6 +652,8 @@ async function parseJsonLines(source: SourceFile): Promise<IndexedSession | null
           tokens: role === 'assistant' ? {
             input: numberValue(usage.input_tokens),
             output: numberValue(usage.output_tokens),
+            cacheRead: numberValue(usage.cache_read_input_tokens),
+            cacheWrite: numberValue(usage.cache_creation_input_tokens),
           } : undefined,
         })
         for (const toolCall of toolCalls) toolCallsById.set(toolCall.id, toolCall)

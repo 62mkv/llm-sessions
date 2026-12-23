@@ -26,6 +26,8 @@ export interface Message {
     input?: number
     output?: number
     reasoning?: number
+    cacheRead?: number
+    cacheWrite?: number
   }
 }
 
