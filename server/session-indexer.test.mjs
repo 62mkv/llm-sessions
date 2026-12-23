@@ -124,6 +124,46 @@ test('indexes Claude file changes from successful tool results', async () => {
   }
 })
 
+test('does not index Claude Code subagent transcripts as separate sessions', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-subagent-test-'))
+  try {
+    const script = `
+      import assert from 'node:assert/strict'
+      import { mkdir, writeFile } from 'node:fs/promises'
+      import path from 'node:path'
+      const { indexLocalSessions } = await import(${JSON.stringify(pathToFileURL(path.resolve('server', 'session-indexer.ts')).href)})
+      const project = path.join(process.env.USERPROFILE, '.claude', 'projects', 'project')
+      const subagents = path.join(project, 'parent', 'subagents')
+      await mkdir(subagents, { recursive: true })
+      const message = (text, isSidechain = false) => ({
+        type: 'user', sessionId: 'parent', isSidechain, cwd: 'project',
+        message: { role: 'user', content: text },
+      })
+      await writeFile(path.join(project, 'parent.jsonl'), JSON.stringify(message('Main session')))
+      await writeFile(path.join(subagents, 'agent-one.jsonl'), [
+        message('Copied context'), message('Subagent message', true),
+      ].map(JSON.stringify).join('\\n'))
+      const result = await indexLocalSessions(true)
+      assert.equal(result.failedFiles, 0)
+      assert.deepEqual(result.sessions.map(session => session.id), ['claude-code:parent'])
+      assert.equal(result.sessions[0].title, 'Main session')
+      assert.equal(result.sessions[0].metadata.cwd, 'project')
+    `
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e', script], {
+      env: {
+        ...process.env,
+        HOME: directory,
+        USERPROFILE: directory,
+        APPDATA: path.join(directory, 'roaming'),
+        LOCALAPPDATA: path.join(directory, 'local'),
+        XDG_DATA_HOME: path.join(directory, 'xdg'),
+      },
+    })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('indexes Claude Desktop transcripts without their audit logs', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'session-indexer-claude-test-'))
   try {
@@ -143,6 +183,7 @@ test('indexes Claude Desktop transcripts without their audit logs', async () => 
         uuid: id + '-message', message: { role: 'user', content: text },
       })
       await write(['local-one', '.claude', 'projects', 'project', 'one.jsonl'], [message('one', 'First')])
+      await write(['local-one', '.claude', 'projects', 'project', 'one', 'subagents', 'agent.jsonl'], [message('one', 'Copied context')])
       await write(['local-one', 'audit.jsonl'], [message('one', 'First'), message('extra', 'Audit only')])
       await write(['local-two', '.claude', 'projects', 'project', 'two.jsonl'], [message('two', 'Second')])
       await write(['local-two', 'audit.jsonl'], [message('two', 'Second')])

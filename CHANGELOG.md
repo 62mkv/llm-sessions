@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2026-12-23
+
+- Exclude Claude subagent transcripts that duplicate parent sessions and leave stale filter results.
+
 ## [0.4.0] - 2026-12-23
 
 - Highlight recorded file creation, modification, and deletion in the files table.

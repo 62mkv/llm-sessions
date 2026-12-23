@@ -75,6 +75,7 @@ Supported default locations include:
 - GitHub Copilot CLI: `~/.copilot/session-state/**/events.jsonl`
 - VS Code, Insiders, VSCodium, Cursor, and Windsurf chat session JSON and JSONL files in their user profiles
 
+Claude subagent transcripts are not indexed as separate sessions.
 Indexing never writes to, deletes, or renames a discovered session file. Use **Refresh local** to
 rescan those locations.
 Search, project, and harness filters remain active when returning from a session or refreshing the

@@ -529,6 +529,7 @@ async function collectSourceFiles(
       const fullPath = path.join(directory, entry.name)
       if (entry.isDirectory()) {
         if (entry.name === 'node_modules' || entry.name === '.git') return
+        if (format === 'claude-jsonl' && entry.name === 'subagents') return
         await walk(fullPath, depth + 1)
         return
       }
