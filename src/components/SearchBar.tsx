@@ -2,6 +2,7 @@ import React from 'react'
 import { Search } from 'lucide-react'
 import { useSessionStore } from '@/store/sessions'
 import { getHarnessLabel } from '@/utils/helpers'
+import { getProjectOptions, normalizeProjectPath } from '@/utils/project-path'
 import type { SearchQuery, SessionHarness } from '@/types'
 
 export const SearchBar: React.FC = () => {
@@ -10,14 +11,7 @@ export const SearchBar: React.FC = () => {
   const search = useSessionStore((state) => state.search)
 
   const projects = React.useMemo(
-    () =>
-      Array.from(
-        new Set(
-          sessions
-            .map((session) => session.metadata?.cwd)
-            .filter((cwd): cwd is string => Boolean(cwd))
-        )
-      ).sort((a, b) => a.localeCompare(b)),
+    () => getProjectOptions(sessions),
     [sessions]
   )
   const harnesses = React.useMemo(
@@ -53,15 +47,15 @@ export const SearchBar: React.FC = () => {
         <label className="text-sm text-gray-600">
           Project
           <select
-            value={query.project || ''}
+            value={query.project ? normalizeProjectPath(query.project) : ''}
             onChange={(e) => {
               applyFilters({ project: e.target.value || undefined })
             }}
             className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
           >
             <option value="">All projects</option>
-            {projects.map((cwd) => (
-              <option key={cwd} value={cwd}>
+            {projects.map(([key, cwd]) => (
+              <option key={key} value={key}>
                 {cwd}
               </option>
             ))}

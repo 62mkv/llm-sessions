@@ -5,6 +5,7 @@ A web application for searching, reading, summarizing, and collecting statistics
 ## Features
 
 - **Search & Filter**: Full-text search across session titles and content; use `user:`, `assistant:`, or `tool:` to search only that section
+  Windows project paths are grouped case-insensitively with either slash style; other paths remain case-sensitive.
 - **Multi-Harness Support**: View sessions from Claude Code, OpenAI Codex, GitHub Copilot, Pi, OpenCode, and other LLM harnesses
 - **Statistics**: Aggregate statistics on sessions, messages, and tokens
 - **Read-Only Local Indexing**: Automatically discovers sessions from standard local profile paths
@@ -20,7 +21,8 @@ A web application for searching, reading, summarizing, and collecting statistics
   cached tokens). Switch between conversation, files, and tool calls views. The files and tool calls
   tables can be filtered by any displayed column and sorted by each column. File paths come from
   recorded tool arguments and patches; change counts cover successful recorded `apply_patch`, `edit`,
-  Claude `Edit`, and Claude `Write` calls when their action is known. Line counts are partial and
+  Claude `Edit`, and Claude `Write` calls when their action is known. Colored labels show all recorded
+  created, modified, and deleted actions for each file. Line counts are partial and
   exclude deleted file contents. Files in the summary are counted once per action. Tool statistics
   show call counts and recorded tool-result tokens when available; these do not represent total
   model tokens spent on a tool.

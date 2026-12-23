@@ -2,6 +2,35 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createServer } from 'vite'
 
+test('groups and filters equivalent Windows project paths without merging case-sensitive paths', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { useSessionStore } = await server.ssrLoadModule('/src/store/sessions.ts')
+    const { normalizeProjectPath, getProjectOptions } = await server.ssrLoadModule('/src/utils/project-path.ts')
+    const paths = ['C:\\Work\\Project', 'c:/work/project/', '/work/Project', '/work/project']
+    const sessions = paths.map((cwd, index) => ({
+      id: `${index}`, title: cwd, harness: 'other', created: 1, updated: 1, messages: [], metadata: { cwd },
+    }))
+    useSessionStore.getState().setSessions(sessions)
+    const options = getProjectOptions(sessions)
+    assert.equal(options.length, 3)
+    assert.deepEqual(options.find(([key]) => key === 'c:\\work\\project'), ['c:\\work\\project', 'C:\\Work\\Project'])
+    assert.ok(options.some(([key]) => key === '/work/Project'))
+    assert.ok(options.some(([key]) => key === '/work/project'))
+    useSessionStore.getState().search({ project: 'C:\\WORK\\PROJECT\\' })
+    assert.deepEqual(useSessionStore.getState().filteredSessions.map((session) => session.id), ['0', '1'])
+    useSessionStore.getState().setSessions([...sessions].reverse())
+    assert.deepEqual(useSessionStore.getState().filteredSessions.map((session) => session.id), ['1', '0'])
+    useSessionStore.getState().search({ project: '/work/Project' })
+    assert.deepEqual(useSessionStore.getState().filteredSessions.map((session) => session.id), ['2'])
+    assert.equal(normalizeProjectPath('C:\\\\'), normalizeProjectPath('c:/'))
+    assert.equal(normalizeProjectPath('\\\\Server\\Share\\Project\\'), normalizeProjectPath('//server/share/project'))
+    assert.notEqual(normalizeProjectPath('C:relative'), normalizeProjectPath('c:relative'))
+  } finally {
+    await server.close()
+  }
+})
+
 test('preserves filters when sessions are replaced and searches compaction summaries', async () => {
   const server = await createServer({
     server: { middlewareMode: true },

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.0] - 2026-12-23
+
+- Highlight recorded file creation, modification, and deletion in the files table.
+- Group and filter equivalent Windows project paths regardless of case or slash style.
+
 ## [0.3.4] - 2026-12-23
 
 - Added this changelog and repository instructions requiring a SemVer bump, changelog entry, and commit for every completed task.

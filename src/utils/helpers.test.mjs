@@ -210,6 +210,30 @@ test('session tables derive file activity and recorded tool metrics without gues
   }
 })
 
+test('file table labels each recognized successful change without labeling reads or failures', async () => {
+  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { FilesView } = await server.ssrLoadModule('/src/components/SessionTables.tsx')
+    const session = {
+      id: 'labels', title: 'Labels', harness: 'other', created: 1, updated: 2,
+      messages: [{ id: 'a', role: 'assistant', content: '', timestamp: 2, toolCalls: [
+        { name: 'apply_patch', input: '*** Begin Patch\n*** Add File: mixed.txt\n+new\n*** Update File: mixed.txt\n+edit\n*** Delete File: gone.txt\n*** End Patch', result: 'done' },
+        { name: 'Read', input: { file_path: 'read.txt' }, result: 'done' },
+        { name: 'apply_patch', input: '*** Begin Patch\n*** Delete File: failed.txt\n*** End Patch', result: 'failed', isError: true },
+      ] }],
+    }
+    const html = renderToStaticMarkup(React.createElement(FilesView, { session }))
+    const row = (name) => html.match(new RegExp(`<tr class="align-top">(?:(?!</tr>)[\\s\\S])*?${name}(?:(?!</tr>)[\\s\\S])*?</tr>`))[0]
+    assert.match(row('mixed.txt'), /bg-green-100[^>]*>Created<\/span>/)
+    assert.match(row('mixed.txt'), /bg-blue-100[^>]*>Modified<\/span>/)
+    assert.match(row('gone.txt'), /bg-red-100[^>]*>Deleted<\/span>/)
+    assert.doesNotMatch(row('read.txt'), />(Created|Modified|Deleted)<\/span>/)
+    assert.doesNotMatch(row('failed.txt'), />(Created|Modified|Deleted)<\/span>/)
+  } finally {
+    await server.close()
+  }
+})
+
 test('table filtering searches every column and sorting handles numbers and missing values', async () => {
   const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
   try {

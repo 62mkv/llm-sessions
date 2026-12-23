@@ -6,6 +6,7 @@ import type { FileRow, TableColumn, ToolRow, ToolStats } from '@/utils/session-t
 interface Column<T> extends TableColumn<T> {
   label: string
   multiline?: boolean
+  render?: (row: T) => React.ReactNode
 }
 
 function DataTable<T>({ label, rows, columns, filterable = true }: {
@@ -60,7 +61,7 @@ function DataTable<T>({ label, rows, columns, filterable = true }: {
                   const value = column.value(row)
                   return (
                     <td key={column.label} className="px-3 py-3">
-                      {column.multiline
+                      {column.render ? column.render(row) : column.multiline
                         ? <pre className="max-h-48 max-w-md overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{value || '—'}</pre>
                         : <span className="break-words">{value || '—'}</span>}
                     </td>
@@ -77,7 +78,21 @@ function DataTable<T>({ label, rows, columns, filterable = true }: {
 }
 
 const fileColumns: Column<FileRow>[] = [
-  { label: 'File name', value: (row) => row.name },
+  {
+    label: 'File name',
+    value: (row) => [row.name, row.created && 'Created', row.updated && 'Modified', row.deleted && 'Deleted'].filter(Boolean).join(' '),
+    sortValue: (row) => row.name,
+    render: (row) => (
+      <div>
+        <span className="break-words">{row.name}</span>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {row.created > 0 && <span className="rounded bg-green-100 px-1.5 text-xs font-medium text-green-800">Created</span>}
+          {row.updated > 0 && <span className="rounded bg-blue-100 px-1.5 text-xs font-medium text-blue-800">Modified</span>}
+          {row.deleted > 0 && <span className="rounded bg-red-100 px-1.5 text-xs font-medium text-red-800">Deleted</span>}
+        </div>
+      </div>
+    ),
+  },
   { label: 'Path', value: (row) => row.path, multiline: true },
   ...(['calls', 'created', 'updated', 'deleted'] as const).map((key) => ({
     label: key[0].toUpperCase() + key.slice(1),
@@ -118,7 +133,8 @@ export function FilesView({ session }: { session: Session }) {
       <h2 className="mb-2 text-lg font-semibold text-gray-900">Files</h2>
       <p className="mb-4 text-xs text-gray-500">
         Paths come from recorded tool arguments and patches, not a filesystem scan.
-        Change counts cover recognized successful calls; line counts may be partial and exclude deleted file contents.
+        Labels and change counts cover recognized successful calls; a file can have multiple labels.
+        Line counts may be partial and exclude deleted file contents.
       </p>
       <DataTable label="Files" rows={rows} columns={fileColumns} />
     </section>

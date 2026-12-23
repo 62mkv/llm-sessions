@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Session, SessionStats, SearchQuery } from '@/types'
+import { normalizeProjectPath } from '@/utils/project-path'
 
 interface SessionStore {
   sessions: Session[]
@@ -131,7 +132,8 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
 
     if (query.project) {
-      filtered = filtered.filter((s) => s.metadata?.cwd === query.project)
+      const project = normalizeProjectPath(query.project)
+      filtered = filtered.filter((s) => s.metadata?.cwd && normalizeProjectPath(s.metadata.cwd) === project)
     }
 
     if (query.tags && query.tags.length > 0) {
