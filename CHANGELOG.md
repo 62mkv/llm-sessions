@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1] - 2026-12-23
+
+- Move the activity chart to the Statistics tab.
+
 ## [0.6.0] - 2026-12-23
 
 - Add a filter-aware daily or weekly activity chart for sessions and recorded token usage.

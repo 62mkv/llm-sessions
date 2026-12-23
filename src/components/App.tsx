@@ -145,16 +145,16 @@ export const App: React.FC = () => {
           {/* Left Panel */}
           <div className="min-w-0 lg:col-span-2">
             {view === 'list' ? (
+              <SessionList
+                onSelectSession={(session) => {
+                  window.location.hash = `/sessions/${encodeURIComponent(session.id)}`
+                }}
+              />
+            ) : (
               <>
                 <SessionChart />
-                <SessionList
-                  onSelectSession={(session) => {
-                    window.location.hash = `/sessions/${encodeURIComponent(session.id)}`
-                  }}
-                />
+                <Statistics />
               </>
-            ) : (
-              <Statistics />
             )}
           </div>
 

@@ -8,7 +8,7 @@ A web application for searching, reading, summarizing, and collecting statistics
   Windows project paths are grouped case-insensitively with either slash style; other paths remain case-sensitive.
 - **Multi-Harness Support**: View sessions from Claude Code, OpenAI Codex, GitHub Copilot, Pi, OpenCode, and other LLM harnesses
 - **Statistics**: Aggregate statistics on sessions, messages, and tokens
-- **Activity chart**: The Sessions page charts filtered sessions or recorded tokens by session start
+- **Activity chart**: The Statistics tab charts filtered sessions or recorded tokens by session start
   date, using daily buckets for up to 21 days and Monday-start weekly buckets for longer ranges.
   Bars fit the available width; hover or focus them for exact values. Tokens include recorded input,
   output, and cache usage, which may be incomplete; sessions without a valid start date are excluded.
